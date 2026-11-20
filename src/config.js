@@ -3,12 +3,21 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 export const KV_KEY = 'config';
 export const PORT_LADDER_TLS = [443, 8443, 2053, 2083, 2087, 2096];
 export const PORT_LADDER_PLAIN = [80, 8080, 8880, 2052, 2082, 2086, 2095];
+// Curated Cloudflare anycast addresses for clean-IP fronting (v1.2.0).
+// The first two are FIELD-PROVEN from Iran/ADSL (wolf's test, 2026-11-20:
+// the only two configs that connected on ADSL were Trojan WS+TLS :443 via
+// these addresses); the rest are well-known addresses inside Cloudflare's
+// published anycast ranges (104.16.0.0/13, 172.64.0.0/13, 188.114.96.0/20,
+// 162.158.0.0/15). Order matters: subscriptions lead with these, and the
+// rescue subscription uses the first entries.
 export const DEFAULT_CLEAN_IPS = [
-  '104.16.132.229', '104.17.148.22', '172.67.190.1', '188.114.99.1',
+  '172.67.190.1', '188.114.99.1',
+  '104.16.132.229', '104.17.148.22', '172.64.145.1', '104.21.24.1',
+  '188.114.97.1', '162.159.36.1',
 ];
 export const SS_METHODS = ['aes-128-gcm', 'aes-256-gcm'];
 

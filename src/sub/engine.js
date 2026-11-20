@@ -30,17 +30,35 @@ function transportPath(cfg, protocol, transport) {
 }
 
 // One descriptor per endpoint the panel serves.
+//
+// ORDER (v1.2.0, from wolf's Iran field test): on ADSL every domain-direct
+// workers.dev config failed (SNI filtering of the workers.dev hostname),
+// while clean-IP-fronted WS+TLS :443 configs connected. So subscriptions
+// LEAD with the fronted-443 block (VLESS + Trojan via curated CF anycast
+// addresses, SNI/Host still the panel domain), then the host-direct TLS
+// ladder starting at 443, then SS, then plain-HTTP ports, and only then
+// clean-IP entries pinned to non-443 ports. The first descriptor is also
+// the default outbound in Xray/sing-box outputs.
 export function buildDescriptors(cfg, host) {
   const out = [];
   const push = (protocol, transport, port, tls, address = host) => {
     out.push({
-      name: `bve · ${protocol.toUpperCase()} · ${transport.toUpperCase()} · ${address === host ? '' : address + ' · '}${port}`,
+      name: `🪼 bve · ${protocol.toUpperCase()} · ${transport.toUpperCase()} · ${address === host ? '' : address + ' · '}${port}`,
       protocol, transport, address, port, tls,
       sni: host, hostHeader: host,
       path: transportPath(cfg, protocol, transport),
       serviceName: GRPC_SERVICE,
     });
   };
+  const entries = cleanIPEntries(cfg);
+  const fronted443 = entries.filter((e) => (e.port || 443) === 443);
+  const frontedOther = entries.filter((e) => (e.port || 443) !== 443);
+  // 1 — clean-IP-fronted WS+TLS :443 (the ADSL-proven shape)
+  for (const entry of fronted443) {
+    push('vless', 'ws', 443, true, entry.address);
+    push('trojan', 'ws', 443, true, entry.address);
+  }
+  // 2 — host-direct TLS port ladder (443 first)
   for (const port of PORT_LADDER_TLS) {
     push('vless', 'ws', port, true);
     push('trojan', 'ws', port, true);
@@ -49,16 +67,18 @@ export function buildDescriptors(cfg, host) {
     push('vless', 'grpc', port, true);
     push('trojan', 'grpc', port, true);
   }
+  // 3 — Shadowsocks
   push('ss', 'ws', 443, true);
   push('ss', 'ws', 8443, true);
+  // 4 — plain (no TLS) WS ports
   for (const port of [80, 8080]) {
     push('vless', 'ws', port, false);
     push('trojan', 'ws', port, false);
   }
-  // Clean-IP multiplication: WS+TLS fronted configs across curated CF IPs.
-  for (const entry of cleanIPEntries(cfg)) {
+  // 5 — clean-IP entries pinned to non-443 ports
+  for (const entry of frontedOther) {
     for (const protocol of ['vless', 'trojan']) {
-      push(protocol, 'ws', entry.port || 443, true, entry.address);
+      push(protocol, 'ws', entry.port, true, entry.address);
     }
   }
   return out;
@@ -101,8 +121,8 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
 export function generateLinks(cfg, host, variant = 'plain') {
   const links = buildDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
   if (cfg.warp) {
-    links.push(warpLink(cfg.warp, 'bve · Warp'));
-    links.push(warpLink(cfg.warp, 'bve · Warp Pro'));
+    links.push(warpLink(cfg.warp, '🪼 bve · Warp'));
+    links.push(warpLink(cfg.warp, '🪼 bve · Warp Pro'));
   }
   return links;
 }
@@ -111,14 +131,19 @@ export function subscriptionBody(cfg, host, variant = 'plain') {
 }
 
 // Rescue subscription (GuestHole pattern): 1–2 maximally-compatible configs
-// on the normal secure path but a fixed, minimal set — VLESS WS+TLS 443 via
-// the panel host and via the first clean IP.
+// on the normal secure path but a fixed, minimal set. v1.2.0: fronted-first
+// — VLESS WS+TLS :443 via the first two clean-IP entries with effective
+// port 443 (defaults lead with the field-proven 172.67.190.1 /
+// 188.114.99.1); the domain-direct host config is only the fallback when
+// no clean IP is configured, because domain-direct workers.dev is what
+// ADSL SNI filtering kills.
 export function generateRescueLinks(cfg, host) {
   const base = { protocol: 'vless', transport: 'ws', tls: true, sni: host, hostHeader: host, path: transportPath(cfg, 'vless', 'ws'), serviceName: GRPC_SERVICE };
-  const links = [descriptorToLink({ ...base, name: 'bve · Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
-  const entries = cleanIPEntries(cfg);
-  if (entries.length) links.push(descriptorToLink({ ...base, name: 'bve · Rescue · clean-ip', address: entries[0].address, port: entries[0].port || 443 }, cfg, 'plain'));
-  return links;
+  const fronted = cleanIPEntries(cfg).filter((e) => (e.port || 443) === 443).slice(0, 2);
+  if (!fronted.length) {
+    return [descriptorToLink({ ...base, name: '🪼 bve · Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
+  }
+  return fronted.map((e, i) => descriptorToLink({ ...base, name: `🪼 bve · Rescue ${i + 1} · ${e.address}`, address: e.address, port: 443 }, cfg, 'plain'));
 }
 
 // ---- Xray JSON ----
@@ -228,9 +253,9 @@ export function generateClash(cfg, host, variant = 'plain') {
     lines.push(`  - { ${parts.join(', ')} }`);
   }
   if (cfg.warp) {
-    names.push('bve · Warp');
+    names.push('🪼 bve · Warp');
     const [wh, wp] = String(cfg.warp.endpoint).split(':');
-    lines.push(`  - { name: ${yamlStr('bve · Warp')}, type: wireguard, server: ${wh}, port: ${wp || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
+    lines.push(`  - { name: ${yamlStr('🪼 bve · Warp')}, type: wireguard, server: ${wh}, port: ${wp || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
   }
   lines.push('proxy-groups:');
   lines.push(`  - { name: bve, type: select, proxies: [${names.map(yamlStr).join(', ')}] }`);
