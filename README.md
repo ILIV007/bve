@@ -7,13 +7,15 @@ Cloudflare account on its `workers.dev` subdomain: no custom domain, no
 second host, nothing extra.
 
 > Agent: Rick — see `CHANGELOG.md` for the full build record and
-> `PLAN.md` for the locked Plan Rev.4.
+> `PLAN.md` for the locked Plan Rev.4 + Rev.5 amendment.
 
 ## What it does
-- **Wizard install (BPB-style):** paste a Cloudflare API token into the
-  local wizard; it creates the KV store, seeds secrets, deploys the Worker
-  and hands you the panel link. The token never leaves your machine except
-  to `api.cloudflare.com` and is never stored.
+- **Hosted wizard install (BPB-style, Plan Rev.5):** open
+  [bve-wizard.ilibve.workers.dev](https://bve-wizard.ilibve.workers.dev/),
+  paste your own Cloudflare API token, and the wizard creates the KV
+  store, seeds secrets, deploys the Worker into your account and hands
+  you the panel link. The token is used only inside that request
+  against `api.cloudflare.com` and is never stored or logged.
 - **Panel** under a compulsory random secure path, JWT (HS256) session
   cookie, rate-limited login. English UI with a Persian (RTL) toggle.
 - **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm) over
@@ -34,16 +36,17 @@ second host, nothing extra.
   direct connection fails.
 
 ## Quick start
-See [docs/INSTALL.md](docs/INSTALL.md). TL;DR:
-```sh
-npm install && npm run wizard
-```
+See [docs/INSTALL.md](docs/INSTALL.md). TL;DR: open
+**https://bve-wizard.ilibve.workers.dev/**, paste a Cloudflare API
+token for the one account you want bve on, click Install.
 
 ## Development
 ```sh
 npm test                  # unit tests
 npm run test:integration  # Miniflare integration tests
+npm run test:wizard       # hosted-wizard tests (mocked CF API)
 npm run build             # bundle dist/worker.js
+npm run build:wizard      # bundle the hosted wizard Worker
 ```
 
 ## Scope notes (honest list)
@@ -53,10 +56,11 @@ npm run build             # bundle dist/worker.js
   ChaCha20-Poly1305); the panel offers aes-128-gcm / aes-256-gcm.
 - Stealth-style obfuscated WireGuard is recorded as a **v2 candidate**
   (Plan Rev.4), not in v1.
-- The Telegram bot + usage monitor are **v1.1** (Plan Rev.4).
-- Live deployment is verified by the first real wizard install — see
-  [docs/FIELD-TEST.md](docs/FIELD-TEST.md). Everything else is covered by
-  local unit + Miniflare integration tests.
+- The Telegram bot + usage monitor are **v1.2** (Rev.5 took v1.1.0).
+- Live since v1.1.0: the hosted wizard and a first panel are deployed
+  and verified on the host account — see `CHANGELOG.md`. The Iran field
+  test ([docs/FIELD-TEST.md](docs/FIELD-TEST.md)) remains the owner's
+  post-install step.
 
 ## Licence
 Personal project of the owner. Reference projects keep their own licences

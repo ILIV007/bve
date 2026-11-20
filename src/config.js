@@ -3,7 +3,7 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 export const KV_KEY = 'config';
 export const PORT_LADDER_TLS = [443, 8443, 2053, 2083, 2087, 2096];
 export const PORT_LADDER_PLAIN = [80, 8080, 8880, 2052, 2082, 2086, 2095];

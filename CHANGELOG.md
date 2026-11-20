@@ -2,6 +2,87 @@
 
 Agent: Rick
 
+## v1.1.0 — 2026-11-20 (Plan Rev.5: hosted wizard, LIVE)
+
+Wolf's Rev.5 instruction: the wizard moves from local to **hosted** —
+a wizard Worker on wolf's host Cloudflare account; a visitor opens it,
+enters THEIR OWN Cloudflare API token, and the wizard deploys the bve
+panel into the visitor's account (BPB's online-wizard model). The local
+wizard is dropped.
+
+### Hosted wizard (`wizard-hosted/`, Worker name `bve-wizard`)
+- `installer.js` — the v1.0.0 install flow ported to the Workers
+  runtime: verify token (with an accounts-list fallback for
+  account-scoped tokens, which 401 on `/user/tokens/verify`) → create/
+  find KV `BVE_STORE` → seed config → upload panel Worker → enable
+  workers.dev route → panel link + one-time admin password.
+- `index.js` + `page.js` — BPB-simple page (one token field, verify,
+  account pick, install, progress log, result) and `/api/verify` +
+  `/api/install` endpoints. The page states the token discipline in
+  plain language; the token exists only inside the POST request, is
+  sent only to api.cloudflare.com, and is never stored, logged or
+  echoed (asserted by tests).
+- Panel bundle embedding: `scripts/build-wizard.mjs` bundles the panel
+  and embeds it **gzip + base64** (BPB's own technique for embedded
+  assets; 66.7 KB → 25.5 KB), decompressed inside the wizard only
+  during an install. Output: a single deployable Worker
+  (`dist/wizard-deploy/`, 38.6 KB).
+- Two latent v1.0.0 wizard bugs found by the new tests / live run and
+  fixed: (1) update-mode config detection used the envelope-parsing
+  helper on a KV value read, which returns the raw body — existing
+  installs would have been re-seeded; now a raw fetch. (2) The
+  per-script subdomain endpoint is **POST-only** (PUT → error 10405);
+  the local wizard had never exercised it live.
+
+### Live deployment (host account `Ilibve@atomicmail.io's Account`)
+- workers.dev subdomain `ilibve` created via API (none existed).
+- **1101 saga, diagnosed by bisect:** the first `bve-wizard` upload —
+  and later the panel's first upload — threw Cloudflare error 1101 on
+  (nearly) every route while the *identical bytes* served fine under a
+  scratch script name and in Miniflare. Upload integrity was verified
+  byte-for-byte against the API. **Fix, proven twice: DELETE the
+  script entity and recreate it.** Both Workers then served cleanly.
+- **Self-heal built into the wizard:** after uploading the panel, the
+  installer probes the panel login page (unauthenticated); on a 5xx it
+  deletes + re-uploads the script once, so a visitor install survives
+  the same quirk. Covered by a dedicated unit test.
+- Wizard live at **https://bve-wizard.ilibve.workers.dev/** — page
+  200, unknown routes 404, a bad-token POST returns a clean
+  Cloudflare-API error (endpoint proven live).
+- **Wolf's own panel installed on the host account** (his first real
+  install): because connector credentials are surrogates that never
+  exist as values in this environment, the host token could not be
+  placed into the wizard's POST body without exposing it — so the
+  install was executed with the connector helper performing the
+  wizard's exact steps (KV create → seed config → upload Worker with
+  KV binding → enable route → delete+recreate per the quirk). The
+  wizard-POST leg with a real visitor token is therefore the one flow
+  **not** live-proven; the install logic itself is fully covered by
+  mocked-API tests (8/8).
+- Panel verified live at **https://bve.ilibve.workers.dev/\<secure
+  path\>/**: root 404 discipline; secure path 302 → login; login POST
+  302 + session; panel page 200 (Subscription / Warp / Clean IP);
+  plain sub = 24 VLESS + 24 Trojan + 26 SS links; Enhanced Xray JSON
+  = 53 outbounds with plural-`lengths` finalmask; rescue sub = 2
+  VLESS :443 links. Warp not yet registered (one click in the panel),
+  so no wireguard links yet — expected.
+- Scratch test scripts (`bve-hello`, `bve-wiztest`) deleted; the host
+  account now holds exactly `bve-wizard` + `bve` + `BVE_STORE`.
+
+### Tests
+- Unit 19/19, integration 7/7 (unchanged), **wizard 8/8** (new:
+  `tests/wizard.test.mjs` — mocked CF API: verify, fresh install,
+  update install, gzip roundtrip, self-heal, handler routes,
+  token-destination assertions).
+
+### Notes
+- Telegram bot + 80% usage monitor move from "v1.1" to **v1.2**
+  (Rev.5 takes the v1.1.0 slot for the hosted wizard).
+- `wizard/wizard.mjs` (local wizard) removed; `npm run wizard` is
+  gone. Installs happen at the hosted wizard URL above.
+
+Agent: Rick
+
 ## v1.0.0 — 2026-11-20 (first release, built to Plan Rev.4)
 
 Clean-room build (BPB/edgetunnel are design references only; no code

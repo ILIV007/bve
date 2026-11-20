@@ -1,4 +1,4 @@
 node_modules/
 dist/
-wizard/.bve-install.json
+wizard-hosted/panel-bundle.js
 *.log
