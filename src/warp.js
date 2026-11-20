@@ -81,15 +81,17 @@ export async function registerWarp(fetchFn = fetch) {
   };
 }
 
-export function warpConf(warp, { amnezia = false } = {}) {
+export function warpConf(warp, { amnezia = false, noise = null } = {}) {
   const lines = ['[Interface]'];
   lines.push(`PrivateKey = ${warp.privateKey}`);
   lines.push(`Address = ${warp.addressV4}/32${warp.addressV6 ? `, ${warp.addressV6}/128` : ''}`);
   lines.push('DNS = 1.1.1.1, 1.0.0.1');
   lines.push('MTU = 1280');
   if (amnezia) {
-    // AmneziaWG obfuscation — BPB Warp Pro noise profile.
-    lines.push('Jc = 5', 'Jmin = 50', 'Jmax = 100', 'S1 = 0', 'S2 = 0', 'H1 = 1', 'H2 = 2', 'H3 = 3', 'H4 = 4');
+    // AmneziaWG obfuscation — BPB Warp Pro noise profile; the values are
+    // a panel setting since v1.3.0 (defaults keep the BPB profile).
+    const n = noise || { jc: 5, jmin: 50, jmax: 100 };
+    lines.push(`Jc = ${n.jc}`, `Jmin = ${n.jmin}`, `Jmax = ${n.jmax}`, 'S1 = 0', 'S2 = 0', 'H1 = 1', 'H2 = 2', 'H3 = 3', 'H4 = 4');
   }
   lines.push('', '[Peer]');
   lines.push(`PublicKey = ${warp.peerPublicKey}`);

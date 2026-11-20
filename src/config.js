@@ -3,8 +3,30 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 export const KV_KEY = 'config';
+// The hosted wizard doubles as the public update source (the GitHub
+// repo is private): panels fetch the release manifest + bundle from it.
+export const WIZARD_URL = 'https://bve-wizard.ilibve.workers.dev';
+// Subscription config count (v1.3.0, wolf's pattern): 13, 23, 33, …
+// (10n+3). Cap rationale (measured, CHANGELOG v1.3.0): generating 162
+// configs in all four formats takes ~36 ms total and ~66 KB of Xray
+// JSON, so CPU/size do not bind until far past 103; 103 is the cap
+// because beyond it the extra configs are the weakest classes, client
+// selector lists get unwieldy, and the sub body passes ~40 KB. The
+// count NEVER pads: fewer available configs than the count simply
+// serves what exists, in priority order.
+export const SUB_COUNT_DEFAULT = 23;
+export const SUB_COUNT_MAX = 103;
+export function validSubCount(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 13 && n <= SUB_COUNT_MAX && n % 10 === 3 ? n : null;
+}
+export function subCountOptions() {
+  const out = [];
+  for (let n = 13; n <= SUB_COUNT_MAX; n += 10) out.push(n);
+  return out;
+}
 export const PORT_LADDER_TLS = [443, 8443, 2053, 2083, 2087, 2096];
 export const PORT_LADDER_PLAIN = [80, 8080, 8880, 2052, 2082, 2086, 2095];
 // Curated Cloudflare anycast addresses for clean-IP fronting (v1.2.0).
@@ -37,8 +59,42 @@ export function defaultConfig() {
     nat64: true,
     cleanIPs: [...DEFAULT_CLEAN_IPS],
     warp: null,
+    // v1.3.0 — BPB options sweep adoptions (defaults preserve v1.2 output).
+    dohUpstream: 'https://cloudflare-dns.com/dns-query',
+    echServerName: 'cloudflare-ech.com',
+    fingerprint: 'chrome',
+    warpNoise: { jc: 5, jmin: 50, jmax: 100 },
+    portsTls: null, // null = full ladder; otherwise a subset of PORT_LADDER_TLS
+    portsPlain: null,
+    // v1.3.0 — in-panel updates. The token lives ONLY in this KV config
+    // (single-user panel); it is never baked into the Worker code.
+    updateToken: '',
+    autoUpdate: false,
+    // Filled by the wizard at install: {target:'worker'|'pages',
+    // accountId, project?} — the panel needs it to re-upload itself.
+    deploy: null,
+    // v1.3.0 — Telegram bot (BPB-style subscription delivery).
+    botToken: '',
+    botSecret: '',
+    botChatId: null,
+    botUsername: '',
+    // v1.3.0 — subscription config count + the owner's own measured
+    // clean-IP ranking (browser speed test in the Clean IP tab).
+    subCount: SUB_COUNT_DEFAULT,
+    cleanIPRanking: null, // [{address, ms}] ascending, from the speed test
+    cleanIPRankedAt: '',
     createdAt: new Date().toISOString(),
   };
+}
+
+// Fill v1.3.0 fields on configs seeded by older wizards, without
+// touching any secret or user setting already present.
+export function applyDefaults(cfg) {
+  const d = defaultConfig();
+  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt']) {
+    if (cfg[k] === undefined) cfg[k] = d[k];
+  }
+  return cfg;
 }
 
 let cache = { value: null, at: 0 };
@@ -47,7 +103,7 @@ export async function loadConfig(env, force = false) {
   if (!force && cache.value && now - cache.at < 30_000) return cache.value;
   const raw = await env.BVE_STORE.get(KV_KEY);
   if (!raw) return null;
-  cache = { value: JSON.parse(raw), at: now };
+  cache = { value: applyDefaults(JSON.parse(raw)), at: now };
   return cache.value;
 }
 export async function saveConfig(env, cfg) {
@@ -101,4 +157,21 @@ export function cleanIPListToText(list) {
 // Normalise stored clean IPs (strings or objects) to entry objects.
 export function cleanIPEntries(cfg) {
   return (cfg.cleanIPs || []).map((e) => (typeof e === 'string' ? parseCleanIPList(e)[0] : e)).filter(Boolean);
+}
+
+// Clean-IP entries ordered for subscription generation (v1.3.0): when
+// the owner has run the in-panel browser speed test, entries measured
+// from THEIR network lead (fastest first — the true vantage point for
+// ADSL); unmeasured entries keep their curated relative order after
+// the measured ones. Without a ranking this is the curated order.
+export function orderedCleanIPEntries(cfg) {
+  const entries = cleanIPEntries(cfg);
+  const ranking = Array.isArray(cfg.cleanIPRanking) ? cfg.cleanIPRanking : null;
+  if (!ranking || !ranking.length) return entries;
+  const ms = new Map(ranking.filter((r) => r && typeof r.address === 'string' && Number.isFinite(r.ms)).map((r) => [r.address, r.ms]));
+  if (!ms.size) return entries;
+  return entries
+    .map((e, i) => ({ e, i, t: ms.has(e.address) ? ms.get(e.address) : null }))
+    .sort((a, b) => (a.t === null ? 1 : 0) - (b.t === null ? 1 : 0) || (a.t !== null && b.t !== null ? a.t - b.t : 0) || a.i - b.i)
+    .map((x) => x.e);
 }

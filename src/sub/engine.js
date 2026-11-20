@@ -3,12 +3,24 @@
 // Clean-IP multiplication swaps ONLY the address; SNI/Host/path untouched.
 // Agent: Rick
 import { b64encodeText, b64urlText, enc } from '../util.js';
-import { PORT_LADDER_TLS, PORT_LADDER_PLAIN, cleanIPEntries } from '../config.js';
+import { PORT_LADDER_TLS, PORT_LADDER_PLAIN, orderedCleanIPEntries, validSubCount } from '../config.js';
 import { warpLink } from '../warp.js';
 
 export const VARIANTS = ['plain', 'enhanced', 'ech'];
 export const ECH_CONFIG_LIST = 'cloudflare-ech.com+udp://1.1.1.1';
+// v1.3.0 (BPB sweep): the ECH server name is a panel setting.
+export function echServerName(cfg) { return (cfg && cfg.echServerName) || 'cloudflare-ech.com'; }
+export function echConfigList(cfg) { return echServerName(cfg) + '+udp://1.1.1.1'; }
 export const GRPC_SERVICE = 'bve';
+
+// v1.3.0 (BPB sweep): optional port-ladder subsets from panel settings.
+// null/empty = full ladder; a subset that would empty the ladder falls
+// back to the full ladder so a settings slip can never brick the sub.
+export function filterLadder(ladder, sel) {
+  if (!Array.isArray(sel) || !sel.length) return ladder;
+  const f = ladder.filter((p) => sel.includes(p));
+  return f.length ? f : ladder;
+}
 
 // BPB-style double-fragment preset, current core shape: PLURAL lengths/delays
 // inside finalmask (BPB's old singular length/delay bug is NOT reproduced).
@@ -50,7 +62,7 @@ export function buildDescriptors(cfg, host) {
       serviceName: GRPC_SERVICE,
     });
   };
-  const entries = cleanIPEntries(cfg);
+  const entries = orderedCleanIPEntries(cfg);
   const fronted443 = entries.filter((e) => (e.port || 443) === 443);
   const frontedOther = entries.filter((e) => (e.port || 443) !== 443);
   // 1 — clean-IP-fronted WS+TLS :443 (the ADSL-proven shape)
@@ -59,7 +71,7 @@ export function buildDescriptors(cfg, host) {
     push('trojan', 'ws', 443, true, entry.address);
   }
   // 2 — host-direct TLS port ladder (443 first)
-  for (const port of PORT_LADDER_TLS) {
+  for (const port of filterLadder(PORT_LADDER_TLS, cfg.portsTls)) {
     push('vless', 'ws', port, true);
     push('trojan', 'ws', port, true);
     push('vless', 'xhttp', port, true);
@@ -71,7 +83,7 @@ export function buildDescriptors(cfg, host) {
   push('ss', 'ws', 443, true);
   push('ss', 'ws', 8443, true);
   // 4 — plain (no TLS) WS ports
-  for (const port of [80, 8080]) {
+  for (const port of filterLadder([80, 8080], cfg.portsPlain)) {
     push('vless', 'ws', port, false);
     push('trojan', 'ws', port, false);
   }
@@ -86,7 +98,7 @@ export function buildDescriptors(cfg, host) {
 
 function fpFor(cfg, d, variant) {
   if (variant === 'enhanced' && d.tls && (d.protocol === 'vless' || d.protocol === 'trojan')) return 'unsafe';
-  return 'chrome';
+  return cfg.fingerprint || 'chrome';
 }
 
 export function descriptorToLink(d, cfg, variant = 'plain') {
@@ -96,7 +108,7 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
     q.set('encryption', 'none');
     q.set('security', d.tls ? 'tls' : 'none');
     if (d.tls) { q.set('sni', d.sni); q.set('fp', fpFor(cfg, d, variant)); }
-    if (variant === 'ech' && d.tls) q.set('ech', ECH_CONFIG_LIST);
+    if (variant === 'ech' && d.tls) q.set('ech', echConfigList(cfg));
     q.set('type', d.transport);
     if (d.transport === 'ws') { q.set('host', d.hostHeader); q.set('path', d.path); }
     if (d.transport === 'xhttp') { q.set('host', d.hostHeader); q.set('path', d.path); q.set('mode', 'stream-one'); }
@@ -106,7 +118,7 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
   if (d.protocol === 'trojan') {
     q.set('security', d.tls ? 'tls' : 'none');
     if (d.tls) { q.set('sni', d.sni); q.set('fp', fpFor(cfg, d, variant)); }
-    if (variant === 'ech' && d.tls) q.set('ech', ECH_CONFIG_LIST);
+    if (variant === 'ech' && d.tls) q.set('ech', echConfigList(cfg));
     q.set('type', d.transport);
     if (d.transport === 'ws' || d.transport === 'xhttp') { q.set('host', d.hostHeader); q.set('path', d.path); if (d.transport === 'xhttp') q.set('mode', 'stream-one'); }
     if (d.transport === 'grpc') { q.set('serviceName', d.serviceName); q.set('authority', d.hostHeader); }
@@ -118,8 +130,19 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
   return `ss://${userinfo}@${d.address}:${d.port}?plugin=${encodeURIComponent(plugin)}#${name}`;
 }
 
+// The served descriptor set: the full priority-ordered pool, cut to
+// the owner's config count (v1.3.0). The cut is a pure prefix — fill
+// follows priority order exactly, so weaker classes never jump ahead
+// of stronger ones, and nothing is ever padded or duplicated. Warp
+// links/outbounds are appended after the cut and do not count.
+export function servedDescriptors(cfg, host) {
+  const all = buildDescriptors(cfg, host);
+  const n = validSubCount(cfg.subCount);
+  return n === null ? all : all.slice(0, n);
+}
+
 export function generateLinks(cfg, host, variant = 'plain') {
-  const links = buildDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
+  const links = servedDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
   if (cfg.warp) {
     links.push(warpLink(cfg.warp, '🪼 bve · Warp'));
     links.push(warpLink(cfg.warp, '🪼 bve · Warp Pro'));
@@ -139,7 +162,7 @@ export function subscriptionBody(cfg, host, variant = 'plain') {
 // ADSL SNI filtering kills.
 export function generateRescueLinks(cfg, host) {
   const base = { protocol: 'vless', transport: 'ws', tls: true, sni: host, hostHeader: host, path: transportPath(cfg, 'vless', 'ws'), serviceName: GRPC_SERVICE };
-  const fronted = cleanIPEntries(cfg).filter((e) => (e.port || 443) === 443).slice(0, 2);
+  const fronted = orderedCleanIPEntries(cfg).filter((e) => (e.port || 443) === 443).slice(0, 2);
   if (!fronted.length) {
     return [descriptorToLink({ ...base, name: '🪼 bve · Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
   }
@@ -152,7 +175,7 @@ function xrayStreamSettings(d, cfg, variant) {
   if (d.tls) {
     ss.security = 'tls';
     ss.tlsSettings = { serverName: d.sni, fingerprint: fpFor(cfg, d, variant), alpn: ['http/1.1'] };
-    if (variant === 'ech') ss.tlsSettings.echConfigList = ECH_CONFIG_LIST;
+    if (variant === 'ech') ss.tlsSettings.echConfigList = echConfigList(cfg);
   } else ss.security = 'none';
   if (d.transport === 'ws') ss.wsSettings = { path: d.path, headers: { Host: d.hostHeader } };
   if (d.transport === 'xhttp') ss.xhttpSettings = { path: d.path, host: d.hostHeader, mode: 'stream-one' };
@@ -160,7 +183,7 @@ function xrayStreamSettings(d, cfg, variant) {
   return ss;
 }
 export function generateXray(cfg, host, variant = 'plain') {
-  const descriptors = buildDescriptors(cfg, host);
+  const descriptors = servedDescriptors(cfg, host);
   const outbounds = descriptors.map((d, i) => {
     const tag = `proxy-${i + 1}`;
     const streamSettings = xrayStreamSettings(d, cfg, variant);
@@ -195,7 +218,7 @@ export function generateXray(cfg, host, variant = 'plain') {
 
 // ---- sing-box JSON ----
 export function generateSingbox(cfg, host, variant = 'plain') {
-  const descriptors = buildDescriptors(cfg, host);
+  const descriptors = servedDescriptors(cfg, host);
   const outbounds = [];
   const tags = [];
   descriptors.forEach((d, i) => {
@@ -203,9 +226,9 @@ export function generateSingbox(cfg, host, variant = 'plain') {
     tags.push(tag);
     const tls = d.tls ? {
       enabled: true, server_name: d.sni,
-      utls: { enabled: true, fingerprint: 'chrome' },
+      utls: { enabled: true, fingerprint: cfg.fingerprint || 'chrome' },
       ...(variant === 'enhanced' ? { record_fragment: true } : {}),
-      ...(variant === 'ech' ? { ech: { enabled: true, query_server_name: 'cloudflare-ech.com' } } : {}),
+      ...(variant === 'ech' ? { ech: { enabled: true, query_server_name: echServerName(cfg) } } : {}),
     } : undefined;
     const transport = d.transport === 'ws' ? { type: 'ws', path: d.path, headers: { Host: d.hostHeader } }
       : d.transport === 'grpc' ? { type: 'grpc', service_name: d.serviceName }
@@ -234,7 +257,7 @@ export function generateSingbox(cfg, host, variant = 'plain') {
 // ---- Clash / Mihomo YAML ----
 function yamlStr(s) { return `'${String(s).replace(/'/g, "''")}'`; }
 export function generateClash(cfg, host, variant = 'plain') {
-  const descriptors = buildDescriptors(cfg, host);
+  const descriptors = servedDescriptors(cfg, host);
   const names = [];
   const lines = ['proxies:'];
   for (const d of descriptors) {
@@ -244,8 +267,8 @@ export function generateClash(cfg, host, variant = 'plain') {
     if (d.protocol === 'trojan') { parts.push('type: trojan', `password: ${yamlStr(cfg.trojanPassword)}`, 'udp: true'); }
     if (d.protocol === 'ss') { parts.push('type: ss', `cipher: ${cfg.ssMethod}`, `password: ${yamlStr(cfg.ssPassword)}`, 'udp: true', `plugin: v2ray-plugin`, `plugin-opts: { mode: websocket, host: ${d.hostHeader}, path: ${d.path}${d.tls ? ', tls: true' : ''} }`); }
     if (d.tls && d.protocol !== 'ss') {
-      parts.push('tls: true', `servername: ${d.sni}`, 'client-fingerprint: chrome');
-      if (variant === 'ech') parts.push('ech-opts: { enable: true, query-server-name: cloudflare-ech.com }');
+      parts.push('tls: true', `servername: ${d.sni}`, 'client-fingerprint: ' + (cfg.fingerprint || 'chrome'));
+      if (variant === 'ech') parts.push('ech-opts: { enable: true, query-server-name: ' + echServerName(cfg) + ' }');
     }
     if (d.transport === 'ws' && d.protocol !== 'ss') parts.push(`network: ws`, `ws-opts: { path: ${d.path}, headers: { Host: ${d.hostHeader} } }`);
     if (d.transport === 'grpc' && d.protocol !== 'ss') parts.push(`network: grpc`, `grpc-opts: { grpc-service-name: ${d.serviceName} }`);
