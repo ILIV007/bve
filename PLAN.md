@@ -21,7 +21,7 @@ Agent: Rick
 ## Decisions taken by Rick (delegated by wolf, 2026-11-20)
 - **Clean-room build** — BPB (GPL-3.0) and edgetunnel (GPL-2.0) are design references only; no fork, no copied code. Avoids BPB's fragment bug and Edge's trust costs by construction.
 - **UI: English by default + Persian (RTL) toggle** in panel settings.
-- **Telegram bot: deferred to v1.3** (Rev.5 took v1.1.0 for the hosted wizard; v1.2.0 went to the UI overhaul) — panel + wizard ship first; bot + 80% usage monitor come after live proof.
+- **Telegram bot: SHIPPED in v1.3.0** (wolf cancelled the deferral mid-task, 2026-11-20) — BPB-style: token in panel Settings, webhook on the panel's own secure path, first /start binds the owner, bot delivers subscription links. The 80% usage monitor remains future work.
 - References on disk: ~/workspace/repos/external-check/ (BPB-Worker-Panel, edgetunnel, patterniha-*, network-checker, proxy-builder, v2ray-config-modifier, protonvpn-android).
 
 ## Design taken from references
@@ -58,6 +58,18 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [x] Phase 8 — Hardening & tests: unit 19/19, integration 7/7, all green.
 - [x] Phase 9 — Ship v1.0.0: local git merge + tag; GitHub via PAT connector.
 - [ ] Wolf's first real wizard install + Iran field test (docs/FIELD-TEST.md).
+
+## Status — v1.3.0 (2026-11-20, Agent: Rick)
+- [x] Wizard experience overhaul: deep-sea redesign (shared tokens with the panel), 3-step rail, live **terminal console** fed by the installer's real NDJSON log stream, BPB-style quick token link + micro-guide, version displayed (header + "installs bve v1.3.0"), plain-language errors, CSP added.
+- [x] **Worker OR Pages install choice** (BPB checkup in CHANGELOG): Pages = Direct Upload of the panel as `_worker.js` (advanced mode, manifest `{}`), KV binding in the project's production deployment config, `bve.pages.dev` URL, patient probe for domain propagation. Worker installs also set the weekly auto-update cron; the installer records the deploy target into the KV config.
+- [x] **In-panel updates** served from the wizard host (`/releases/latest.json` + bundle): strict upgrade-only compare, atomic re-upload (Worker `keep_bindings` PUT / Pages deployment), token stored ONLY in panel KV (deliberate difference from BPB, which embeds it in the script). **Auto-update** toggle (default OFF) via the weekly cron — Worker installs only (Pages has no cron).
+- [x] **Telegram bot v1** (see Decisions note above).
+- [x] **BPB options sweep**: adopted DoH upstream, ECH server name, Amnezia noise params, port toggles, uTLS fingerprint select; skipped list with reasons in CHANGELOG.
+- [x] **Config count**: default 23, pattern 13/23/33/…/103 (cap measured — payload/usability, not CPU); strict priority-prefix fill across all formats.
+- [x] **ADSL strengthening**: browser-side clean-IP speed test from the owner's own network + saved ranking driving fronted/rescue order; research + rejects in docs/RESEARCH-ADSL.md.
+- [x] Full live checkup of both sites (findings in CHANGELOG); panel 404-header + CSP fixes in code; repo tidy (README around the wizard link, INSTALL updated, branches pruned).
+- [x] Tests: unit+update+bot 39/39, wizard 11/11, integration 8/8 — all green.
+- [ ] Live-proof pending (needs wolf's test account): wizard Pages install with a real token, in-panel self-update E2E, test-account panel install + host-account cleanup, Iran field re-test.
 
 ## Status — v1.2.0 (2026-11-20, Agent: Rick)
 - [x] Panel UI overhaul: dashboard stat cards + tabbed sections (Subscriptions / Clean IP / Warp / Settings), QR codes per subscription (dependency-free encoder in `src/qr.js`, jsQR-roundtrip-verified), 🪼 branding in panel/login/wizard/sub profile titles/remarks.

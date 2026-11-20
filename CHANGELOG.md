@@ -2,6 +2,203 @@
 
 Agent: Rick
 
+## v1.3.0 — 2026-11-20 (wizard experience overhaul · Worker-or-Pages · in-panel updates · Telegram bot · config count · ADSL strengthening)
+
+Wolf's orders (2026-11-20, evening, five rounds): redesign the wizard
+("too AI-ish, simple and ugly — use the design skills, something
+awesome"), add BPB's terminal-style install console and quick token
+link, full checkup of both sites, complete repo tidy with the wizard
+link in the README; then mid-task: BPB's Worker-OR-Pages wizard choice
+(full checkup + implement), version displayed in the wizard, an
+in-panel update system like BPB **plus** optional auto-update, a
+BPB-style Telegram bot, a systematic BPB options sweep; finally: a
+config-count setting (default **23**, pattern 13/23/33/…) and a
+research-then-implement ADSL strengthening pass. All shipped here.
+
+### Checkup A — how BPB does Worker vs Pages (deliverable)
+Read from the BPB clone (`src/api/pages.ts`, `src/api/workers.ts`,
+`src/settings/main.ts`, docs/FAQ):
+- BPB detects its runtime at request time via `env.CF_PAGES === '1'`
+  — one script serves both targets.
+- **Pages deploy = Direct Upload**: `POST /accounts/{id}/pages/projects/{name}/deployments`
+  with a multipart form whose `manifest` is `'{}'` and whose only
+  file is the full panel script as **`_worker.js`** (Pages advanced
+  mode; no static assets). Project name = first label of the main
+  domain. Panel URL = `{project}.pages.dev`.
+- The **KV binding lives in the project's deployment config**
+  (`deployment_configs.production`), set when the project is created
+  or updated — so later panel redeploys only upload `_worker.js`
+  again, no binding work needed.
+- **Worker deploy** = the scripts PUT with metadata
+  `keep_bindings: ['kv_namespace']` (this exact trick is reused by
+  bve's self-update, below).
+- BPB's FAQ notes Pages domains take a few seconds to register —
+  initial 404s are propagation, not failure. (bve's Pages installer
+  probes patiently for exactly this reason.)
+- Differences that matter: Pages has **no cron triggers** and no
+  per-script subdomain endpoint; everything else the panel uses
+  (KV, fetch, WebSocket, `cloudflare:sockets`) is identical.
+
+### Checkup B — how BPB does in-panel updates (deliverable)
+BPB **embeds the owner's CF API token + account id + all settings
+into the built script itself**. From Settings, the panel fetches the
+latest `worker.js` from the project's GitHub releases, re-embeds the
+settings, and redeploys itself (Workers PUT with `keep_bindings`, or
+a new Pages deployment). Effective, but the credential lives inside
+the deployed code. **bve deliberately differs**: the update token is
+pasted into the panel's Update card and stored **only in the panel's
+own KV config** (single-user panel, clearly labelled in the UI);
+nothing secret is baked into the Worker code. Because bve's GitHub
+repo is private, the distribution channel is the hosted wizard,
+which now serves `/releases/latest.json` + `/releases/panel.b64`
+(the same embedded bundle the wizard installs from).
+
+### Wizard redesign (`wizard-hosted/`)
+- New deep-sea design system (shared tokens with the panel): bg
+  `#070d18`, card `#0d1930`, teal accent `#35c4b5`, seafoam
+  `#a8dadc`; the page went from 4,175 bytes of plain form to a
+  designed 3-step flow (Token → Account & target → Install) with a
+  step rail, 🪼 identity, and the **version shown in the header and
+  the intro line** ("This wizard installs bve v1.3.0").
+- **Terminal install console**: `/api/install` now streams **NDJSON**
+  — one `{"type":"log"}` event per real installer log call as the
+  step completes, then a `result`/`error` event. The console renders
+  timestamped mono lines with ok/fail colouring and a cursor; the
+  presentation animates, the content is never simulated.
+- **Quick token link**: prominent button to
+  `https://dash.cloudflare.com/profile/api-tokens` + a micro-guide
+  (Edit Cloudflare Workers template; add Cloudflare Pages: Edit for
+  Pages installs). Token-privacy line kept; token errors are mapped
+  to plain language.
+- **Worker | Pages target selector** (radio cards) + Pages
+  installer: find-or-create project `bve` (create carries the
+  `BVE_STORE` binding in `deployment_configs.production`; existing
+  projects get it PATCHed; global name collision falls back to
+  `bve-<rand4>`), Direct Upload deployment with `_worker.js`,
+  panel URL from the project's `subdomain`, patient probe loop
+  (6 × 2.5 s, accepts 200/302) + one re-upload retry.
+- Worker installs also set a **weekly cron schedule**
+  (`17 4 * * 1`) for the opt-in auto-update; failure is logged, not
+  fatal. The installer records the deploy target
+  (`{target, accountId, project?}`) into the KV config on every run
+  — the panel's updater needs it to re-upload itself.
+- **CSP added** to the wizard's security headers.
+
+### In-panel update system (`src/update.js`, panel Settings → Updates)
+- Check: fetches the wizard's manifest, strict upgrade-only semver
+  compare (never downgrades; unparseable = not newer).
+- Apply: downloads + gunzips the bundle **before** any upload, then
+  one atomic re-upload — Worker: scripts PUT with
+  `keep_bindings: ['kv_namespace']`; Pages: a new deployment with
+  `_worker.js`. Any failure throws before/during that single call,
+  so the running version is never left half-updated.
+- **Auto-update**: toggle in the Update card (default **OFF**);
+  the panel Worker's `scheduled()` handler runs the same apply path
+  weekly when the toggle is on and a token is saved. Pages installs
+  have no cron (documented in the UI and INSTALL.md).
+- Honest status: the update flow is mock-tested end-to-end; a live
+  self-update needs a real install on the test account (pending
+  wolf's form) — not claimed as live-proven.
+
+### Telegram bot (`src/bot.js`, panel Settings → Telegram bot)
+BPB-style, tight v1: paste a BotFather token → Connect calls
+`getMe` + `setWebhook` to the panel's own `/<secure-path>/bot`
+endpoint with a generated secret token (verified via Telegram's
+secret header). The **first** chat to send `/start` binds as owner
+(chat id in KV) and receives the Plain/Enhanced/ECH/rescue
+subscription links; the owner can re-request them any time; every
+other chat gets a polite refusal. Token lives only in KV.
+
+### Config count (wolf's pattern) + ADSL strengthening
+- `cfg.subCount`, default **23**, allowed **13, 23, 33, …, 103**
+  (`validSubCount`). All four output formats serve a strict
+  priority-order **prefix** of the descriptor pool — strongest
+  classes fill first, nothing is padded or duplicated; Warp links
+  ride after the cut and don't count. Wizard default = panel
+  default (same `defaultConfig()`).
+- **Cap = 103, measured**: 162 configs in all four formats
+  generate in ~36 ms total (Xray JSON ~66 KB), so the cap is a
+  payload/usability cap (~40 KB sub body at 103; beyond it the
+  added configs are the weakest classes), not a CPU cap.
+- **Browser clean-IP speed test** (Clean IP tab): times TLS
+  handshakes to the saved candidate IPs from the **visitor's own
+  browser/network** (best of 2 tries), saves the ranking to KV
+  (`cleanip-rank` API, addresses validated against the saved list),
+  and generation orders the fronted block + rescue pick by it.
+  The panel page's CSP `connect-src` is extended with exactly the
+  candidate IPs. Full research + rejected techniques (WS early
+  data, mux, ALPN changes, pool growth) in
+  `docs/RESEARCH-ADSL.md`.
+
+### BPB options sweep (adopted vs skipped)
+BPB's full settings list was reviewed (`src/settings/settings.ts`).
+- **Adopted**: DoH upstream URL (`dohUpstream`, used by the private
+  DoH route) · ECH server name (`echServerName`, threaded through
+  links/Xray/sing-box/Clash) · Amnezia noise parameters
+  (`warpNoise` Jc/Jmin/Jmax, BPB profile as defaults) · port toggles
+  (`portsTls`/`portsPlain` chips; an emptying selection falls back
+  to the full ladder so a slip can't brick the sub) · uTLS
+  fingerprint select (`fingerprint`, default `chrome` = unchanged
+  output) · Telegram bot · in-panel updates · Pages target.
+- **Skipped, with reasons**: custom domain (locked invariant —
+  nothing extra) · chain proxy (complexity, out of plan scope) ·
+  client routing rule packs — blockAds/bypass lists/fakeDNS
+  (clients own routing; the panel generates outbounds) · remote
+  settings sync / multi-panel (single-panel scope) · custom sub
+  JSON injection (the clean-IP system covers the practical need) ·
+  editable fragment knobs (the Enhanced preset is plan-locked) ·
+  Warp endpoint override + Plus licence (registration provides the
+  endpoint; licence is an external purchase) · log level &
+  best-ping intervals (not panel-observable / client-side).
+
+### Panel polish (`src/ui.js`, `src/index.js`)
+- Palette aligned to the wizard's tokens (teal accent, seafoam
+  focus rings, antialiased text, tabular numerals, press-scale
+  buttons, balanced headings, host chip ellipsis on mobile).
+- Settings gained: config-count select, DoH/ECH/fingerprint fields,
+  port chips, the **Updates** card and the **Telegram bot** card;
+  Warp pane gained the noise editor and a directional empty state;
+  login username autofocus.
+- Fixes from the live checkup: panel **404 responses now carry the
+  security headers** (`notFound()` didn't spread them) and the
+  panel gained the same **CSP** as the wizard.
+
+### Live checkup of both sites (2026-11-20, curl)
+- Wizard (v1.2 build): `/` 200 (4,175 bytes — the "too simple"
+  complaint confirmed), security headers present, `/nope` 404,
+  bad token → clean JSON error but with Cloudflare's raw message
+  (fixed: mapped to plain language); no CSP (fixed).
+- Panel (host account, v1.1 code — deliberately untouched this
+  release): root 404 ✓ (but missing security headers — fixed in
+  code, lands with the next panel install), secure path 302 →
+  login ✓, login 200 with headers + viewport ✓, unknown sub-path
+  404 ✓, `/favicon.ico` 404 by design (outside the secure path).
+
+### Repo tidy
+README rewritten around the wizard link + v1.3 features; INSTALL.md
+gained the Worker/Pages choice, the Pages token permission, the
+propagation note, and update/bot sections; new
+`docs/RESEARCH-ADSL.md`; `.gitignore` covers `dist/` +
+`node_modules`; no stray files (working tree audited); stale local
+build branches pruned.
+
+### Tests
+Unit + update + bot **39/39** (version compare, worker/pages apply
+flows with mocked CF API, failure atomicity, cron toggle paths,
+bot binding/refusal, count pattern + prefix fill, ranking order,
+sweep threading) · wizard **11/11** (NDJSON stream, Pages fresh +
+update installs with binding assertions, releases endpoints,
+token discipline) · integration **8/8** (unchanged Miniflare suite,
+incl. real WS/XHTTP/gRPC transport E2E).
+
+### Honest gaps
+- Pages install and self-update are mock-tested; neither has run
+  against a real visitor token yet (same environment limitation as
+  v1.1.0 — the host token is a surrogate here). First live proof =
+  the pending test-account install.
+- The host-account panel still runs v1.1 code and was NOT touched
+  (account separation is a separate, wolf-gated step).
+
 ## v1.2.0 — 2026-11-20 (panel UI overhaul + subscription rebalance)
 
 From wolf's first field test of v1.1.0 (Iran, Hamrah Aval mobile +
