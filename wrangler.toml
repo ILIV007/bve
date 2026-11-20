@@ -1,0 +1,10 @@
+name = "bve"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Local dev only. The wizard creates the real KV namespace on install and
+# binds it as BVE_STORE. Miniflare uses a local in-memory KV with this id.
+[[kv_namespaces]]
+binding = "BVE_STORE"
+id = "local-dev-kv"
