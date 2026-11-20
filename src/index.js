@@ -16,6 +16,7 @@ import { StreamBuffer, handleProxySession } from './protocols/session.js';
 import { generateLinks, generateXray, generateSingbox, generateClash, subscriptionBody, generateRescueLinks, VARIANTS } from './sub/engine.js';
 import { registerWarp, warpConf } from './warp.js';
 import { loginPage, panelPage } from './ui.js';
+import { qrSvg } from './qr.js';
 import { b64encodeText, b64decode, concatBytes, dec, uuidv4, randomToken } from './util.js';
 
 const SECURITY_HEADERS = {
@@ -216,10 +217,25 @@ export default {
 
     if (rest[0] === 'dns-query') return handleDoh(request);
 
+    if (rest[0] === 'qr') {
+      // QR code (SVG) for a subscription URL, mirroring the /sub routes:
+      // /qr/<variant>[/<format>] and /qr/rescue. Same trust as the sub
+      // links themselves (capability URL under the secure path).
+      const isRescue = rest[1] === 'rescue';
+      const target = isRescue
+        ? `${prefix}/rescue`
+        : `${prefix}/sub/${VARIANTS.includes(rest[1]) ? rest[1] : 'plain'}${rest[2] ? '/' + rest[2] : ''}`;
+      try {
+        return new Response(qrSvg(`https://${host}${target}`), { headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-store' } });
+      } catch { return notFound(); }
+    }
+
     if (rest[0] === 'sub' || rest[0] === 'rescue') {
       const variant = rest[0] === 'rescue' ? 'rescue' : (VARIANTS.includes(rest[1]) ? rest[1] : 'plain');
       const format = rest[0] === 'rescue' ? 'links' : (rest[2] || 'links');
-      const headers = { 'content-type': 'text/plain; charset=utf-8', 'profile-title': 'bve', 'subscription-userinfo': 'upload=0; download=0; total=0; expire=0', 'cache-control': 'no-store' };
+      // profile-title uses the base64: convention so the 🪼 title survives
+      // HTTP header encoding (raw non-Latin1 values are rejected by fetch).
+      const headers = { 'content-type': 'text/plain; charset=utf-8', 'profile-title': 'base64:' + b64encodeText('🪼 bve'), 'subscription-userinfo': 'upload=0; download=0; total=0; expire=0', 'cache-control': 'no-store' };
       if (variant === 'rescue') return new Response(b64encodeText(generateRescueLinks(cfg, host).join('\n')), { headers });
       if (format === 'xray') return json(generateXray(cfg, host, variant));
       if (format === 'singbox') return json(generateSingbox(cfg, host, variant));

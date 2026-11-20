@@ -9,6 +9,8 @@ import { hashPassword, verifyPassword, signJwt, verifyJwt } from '../src/auth.js
 import { evpBytesToKey, SsEncryptor, SsDecryptor, KEY_LEN } from '../src/protocols/ss.js';
 import { StreamBuffer, handleProxySession } from '../src/protocols/session.js';
 import { buildDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, fragmentFinalmask, descriptorToLink } from '../src/sub/engine.js';
+import { DEFAULT_CLEAN_IPS } from '../src/config.js';
+import { qrMatrix, qrSvg } from '../src/qr.js';
 import { generateWireguardKeypair, wireguardPublicFromPrivate, registerWarp, warpConf } from '../src/warp.js';
 import { dialOutbound, nat64Address } from '../src/net.js';
 
@@ -223,6 +225,90 @@ test('descriptor link paths match worker routes', () => {
   const d = buildDescriptors(cfg, HOST).find((x) => x.protocol === 'vless' && x.transport === 'ws' && x.port === 443 && x.address === HOST);
   const link = descriptorToLink(d, cfg, 'plain');
   assert.ok(link.includes(`path=%2F${cfg.securePath}%2Fvless`));
+});
+
+// ---- v1.2.0: sub ordering, branding, defaults, QR ----
+test('default clean IPs: field-proven pair leads, curated set of 8', () => {
+  assert.equal(DEFAULT_CLEAN_IPS[0], '172.67.190.1');
+  assert.equal(DEFAULT_CLEAN_IPS[1], '188.114.99.1');
+  assert.equal(DEFAULT_CLEAN_IPS.length, 8);
+});
+
+test('ordering: fronted-443 block leads, host ladder next, non-443 clean IPs last', () => {
+  const cfg = defaultConfig();
+  const ds = buildDescriptors(cfg, HOST);
+  const n = DEFAULT_CLEAN_IPS.length * 2; // vless + trojan per fronted IP
+  const lead = ds.slice(0, n);
+  for (const [i, d] of lead.entries()) {
+    assert.notEqual(d.address, HOST);
+    assert.equal(d.port, 443);
+    assert.equal(d.tls, true);
+    assert.equal(d.transport, 'ws');
+    assert.equal(d.protocol, i % 2 === 0 ? 'vless' : 'trojan');
+    assert.equal(d.sni, HOST); // address-only swap
+    assert.equal(d.hostHeader, HOST);
+  }
+  assert.equal(lead[0].address, '172.67.190.1');
+  assert.equal(lead[2].address, '188.114.99.1');
+  // first host-direct descriptor follows the fronted block, at 443
+  const firstHost = ds[n];
+  assert.equal(firstHost.address, HOST);
+  assert.equal(firstHost.port, 443);
+  // every host-direct descriptor comes before nothing fronted; fronted all lead
+  const lastFrontedIdx = ds.map((d, i) => (d.address !== HOST ? i : -1)).filter((i) => i >= 0).pop();
+  assert.equal(lastFrontedIdx, n - 1);
+  // default route of xray output = first (fronted) descriptor
+  const xray = generateXray(cfg, HOST, 'plain');
+  assert.equal(xray.outbounds[0].settings.vnext[0].address, '172.67.190.1');
+});
+
+test('ordering: clean-IP entry pinned to a non-443 port sorts after the ladder', () => {
+  const cfg = testCfg(); // entries: 104.16.132.229 (443), 188.114.99.1:8443
+  const ds = buildDescriptors(cfg, HOST);
+  assert.equal(ds[0].address, '104.16.132.229');
+  assert.equal(ds[0].port, 443);
+  const idx8443 = ds.findIndex((d) => d.address === '188.114.99.1');
+  const idxSs = ds.findIndex((d) => d.protocol === 'ss');
+  assert.ok(idx8443 > idxSs, 'non-443 clean IP must come after SS/ladder blocks');
+  assert.equal(ds[idx8443].port, 8443);
+});
+
+test('branding: 🪼 in link remarks, clash names; rescue fronted via proven IPs', () => {
+  const cfg = defaultConfig();
+  const links = generateLinks(cfg, HOST, 'plain');
+  for (const l of links.slice(0, 6)) assert.ok(decodeURIComponent(l.split('#')[1]).startsWith('🪼 bve'), l);
+  const clash = generateClash(cfg, HOST, 'plain');
+  assert.match(clash, /🪼 bve · VLESS · WS · 172\.67\.190\.1 · 443/);
+  const rescue = generateRescueLinks(cfg, HOST);
+  assert.equal(rescue.length, 2);
+  assert.match(rescue[0], /@172\.67\.190\.1:443\?/);
+  assert.match(rescue[1], /@188\.114\.99\.1:443\?/);
+  const bare = defaultConfig(); bare.cleanIPs = [];
+  const rescueBare = generateRescueLinks(bare, HOST);
+  assert.equal(rescueBare.length, 1);
+  assert.ok(rescueBare[0].includes('@' + HOST + ':443'));
+});
+
+test('qr: structure — version/size selection, finder + dark module, svg shape', () => {
+  const q1 = qrMatrix('HELLO WORLD');
+  assert.equal(q1.version, 1);
+  assert.equal(q1.size, 21);
+  const at = (q, x, y) => q.modules[y * q.size + x];
+  // finder corners: dark centres and rings
+  assert.equal(at(q1, 3, 3), 1);
+  assert.equal(at(q1, 0, 0), 1);
+  assert.equal(at(q1, 1, 1), 0); // finder light ring
+  assert.equal(at(q1, q1.size - 4, 3), 1);
+  assert.equal(at(q1, 3, q1.size - 4), 1);
+  assert.equal(at(q1, 8, q1.size - 8), 1); // dark module
+  assert.equal(at(q1, 10, 6), 1); // timing row, even x = dark
+  assert.equal(at(q1, 11, 6), 0);
+  const qBig = qrMatrix('z'.repeat(150));
+  assert.ok(qBig.version >= 8 && qBig.version <= 10);
+  assert.equal(qBig.size, qBig.version * 4 + 17);
+  const svg = qrSvg('HELLO WORLD');
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 29 29"/);
+  assert.throws(() => qrMatrix('q'.repeat(300)), /too long/);
 });
 
 // ---- warp ----

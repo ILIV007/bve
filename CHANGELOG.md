@@ -2,6 +2,92 @@
 
 Agent: Rick
 
+## v1.2.0 — 2026-11-20 (panel UI overhaul + subscription rebalance)
+
+From wolf's first field test of v1.1.0 (Iran, Hamrah Aval mobile +
+ADSL): configs connected well on mobile, but on ADSL **only two
+connected — both Trojan WS+TLS via clean CF IPs on 443 (172.67.190.1
+and 188.114.99.1)**; every domain-direct workers.dev config failed.
+(BPB connected nothing at all on the same ADSL.)
+
+### Diagnosis (subscription composition)
+Iranian ADSL ISPs filter by SNI: the TLS handshake to a workers.dev
+hostname is killed, so any config whose *address* is the panel domain
+dies before the Worker is reached — regardless of protocol or port.
+Configs whose address is a Cloudflare anycast IP (with SNI/Host still
+the panel domain) survive, because the handshake's destination IP is
+unremarkable and Cloudflare routes by SNI internally. v1.1.0 buried
+those fronted configs at the END of the subscription (after 36 ladder
+entries), so clients and users picked domain-direct entries first.
+
+### Subscription rebalance (`src/sub/engine.js`, `src/config.js`)
+- `buildDescriptors` order is now: **(1) clean-IP-fronted WS+TLS :443**
+  for VLESS + Trojan across the curated set, **(2)** host-direct TLS
+  ladder (443 first), **(3)** Shadowsocks, **(4)** plain ports,
+  **(5)** clean-IP entries pinned to non-443 ports. The first
+  descriptor is the default outbound in Xray/sing-box output.
+- `DEFAULT_CLEAN_IPS` expanded 4 → 8, led by the two field-proven
+  addresses (172.67.190.1, 188.114.99.1), then 104.16.132.229,
+  104.17.148.22, 172.64.145.1, 104.21.24.1, 188.114.97.1,
+  162.159.36.1 (all inside Cloudflare's published anycast ranges).
+  Multiplication remains address-only — SNI/Host/path untouched
+  (asserted by tests). Existing installs keep their stored list; the
+  new defaults apply to fresh installs (and can be pasted in from the
+  panel's Clean IP tab).
+- Rescue subscription is fronted-first: VLESS WS+TLS :443 via the
+  first two :443 clean IPs; domain-direct is only the fallback when
+  no clean IP is configured.
+- Enhanced/ECH variants inherit the same ordering.
+
+### Branding — 🪼 (BPB-style)
+- Panel + login + wizard titles/headers carry 🪼; subscription
+  profile title is "🪼 bve" (sent via the `base64:` profile-title
+  header convention — a raw emoji is not a legal HTTP header value);
+  every config remark is prefixed `🪼 bve · …`.
+
+### Panel UI overhaul (`src/ui.js`)
+- Informed by BPB (grouped sections, status/info area, QR modal) and
+  the edgetunnel admin (dashboard overview) — structure only,
+  clean-room. New: 🪼 brand header with version pill; four dashboard
+  stat cards (panel status + UUID, configuration counts by protocol,
+  clean-IP count, Warp status/endpoint); tabbed sections —
+  Subscriptions (grouped Plain / Enhanced / ECH / Rescue cards),
+  Clean IP (dedicated ADD.txt editor with entry counter), Warp,
+  Settings (connection + account cards); EN default + FA RTL toggle
+  and tab persistence kept; mobile-friendly throughout.
+- **QR codes:** every subscription row gets a QR button opening a
+  modal with a server-generated QR SVG. The encoder is a new
+  dependency-free module (`src/qr.js` — byte mode, EC level M,
+  versions 1–10, full mask-penalty evaluation) served from
+  `/<secure-path>/qr/<variant>[/<format>]` and `/qr/rescue`.
+  Verified by an independent decode roundtrip with jsQR
+  (`tests/qr-verify.mjs`, dev-only — jsQR/pngjs are NOT project
+  dependencies): payloads at V1/V2/V5/V7/V10 all decode byte-exact.
+
+### Deployment
+- Wizard rebuilt (`scripts/build-wizard.mjs`; embedded panel bundle
+  88.8 KB → 33.8 KB gzip+base64; wizard Worker 46.9 KB) and
+  **redeployed to the host account**; the wizard page serves 200 with
+  the new branding. The existing `bve` panel on the host account was
+  deliberately NOT touched (account separation: the host account will
+  end with only the wizard; wolf's panel moves to his test account —
+  Rick's next step). New installs from the wizard get v1.2.0.
+
+### Tests
+- Unit **24/24** (19 baseline + 5 new: defaults/proven pair,
+  fronted-first ordering incl. Xray default outbound, non-443
+  clean-IP sort, 🪼 branding + fronted rescue, QR structure).
+- Integration **8/8** (7 baseline + 1 new QR endpoint test; the
+  subscription test now also asserts the `base64:` 🪼 profile-title
+  and that the first link is fronted via the configured clean IP).
+- Wizard **8/8** (unchanged). QR roundtrip: all cases pass.
+
+### Notes
+- Telegram bot + 80% usage monitor remain planned for the next
+  version slot (v1.3) — Rev.5/v1.2.0 took precedence per wolf.
+
+Agent: Rick
+
 ## v1.1.0 — 2026-11-20 (Plan Rev.5: hosted wizard, LIVE)
 
 Wolf's Rev.5 instruction: the wizard moves from local to **hosted** —

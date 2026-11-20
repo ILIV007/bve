@@ -6,7 +6,7 @@ Agent: Rick
 - The wizard is **hosted**, not local: a Worker named `bve-wizard` on wolf's host Cloudflare account (`Ilibve@atomicmail.io's Account`, subdomain `ilibve`). A visitor opens the wizard URL, enters THEIR OWN Cloudflare API token, and the wizard deploys the panel into the visitor's account — BPB's online-wizard model. The local wizard (`wizard/wizard.mjs`) is removed.
 - Invariants unchanged: one account per install, workers.dev only, token memory-only inside the install request and sent only to api.cloudflare.com, panel bundle embedded in the wizard Worker at build time (gzip + base64).
 - Live quirks recorded in CHANGELOG v1.1.0: per-script subdomain endpoint is POST-only; KV value reads return the raw body; a script's first upload on the host account twice landed in an all-routes-1101 state healed by delete + recreate — the wizard installer now self-heals (probe → delete → re-upload once).
-- Telegram bot + usage monitor: deferred to **v1.2** (was "v1.1" in Rev.4).
+- Telegram bot + usage monitor: deferred to **v1.3** (v1.2.0 went to the UI overhaul) (was "v1.1" in Rev.4).
 
 ## Locked invariants
 - Single-user, personal panel for wolf. No public signups, no per-user token system. Separate from MeridianFeed/PROXIV3.
@@ -21,7 +21,7 @@ Agent: Rick
 ## Decisions taken by Rick (delegated by wolf, 2026-11-20)
 - **Clean-room build** — BPB (GPL-3.0) and edgetunnel (GPL-2.0) are design references only; no fork, no copied code. Avoids BPB's fragment bug and Edge's trust costs by construction.
 - **UI: English by default + Persian (RTL) toggle** in panel settings.
-- **Telegram bot: deferred to v1.2** (Rev.5 took v1.1.0 for the hosted wizard) — panel + wizard ship first; bot + 80% usage monitor come after live proof.
+- **Telegram bot: deferred to v1.3** (Rev.5 took v1.1.0 for the hosted wizard; v1.2.0 went to the UI overhaul) — panel + wizard ship first; bot + 80% usage monitor come after live proof.
 - References on disk: ~/workspace/repos/external-check/ (BPB-Worker-Panel, edgetunnel, patterniha-*, network-checker, proxy-builder, v2ray-config-modifier, protonvpn-android).
 
 ## Design taken from references
@@ -58,6 +58,14 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [x] Phase 8 — Hardening & tests: unit 19/19, integration 7/7, all green.
 - [x] Phase 9 — Ship v1.0.0: local git merge + tag; GitHub via PAT connector.
 - [ ] Wolf's first real wizard install + Iran field test (docs/FIELD-TEST.md).
+
+## Status — v1.2.0 (2026-11-20, Agent: Rick)
+- [x] Panel UI overhaul: dashboard stat cards + tabbed sections (Subscriptions / Clean IP / Warp / Settings), QR codes per subscription (dependency-free encoder in `src/qr.js`, jsQR-roundtrip-verified), 🪼 branding in panel/login/wizard/sub profile titles/remarks.
+- [x] Subscription rebalance from the ADSL field diagnosis (SNI filtering kills domain-direct workers.dev): fronted-443 block leads all variants; DEFAULT_CLEAN_IPS expanded to 8 led by the field-proven pair; rescue is fronted-first.
+- [x] Wizard rebuilt + redeployed on the host account (page verified 200 with new branding); the host account's existing `bve` panel deliberately untouched — it moves to wolf's separate test account (Rick's step), after which the host holds only the wizard.
+- [x] Tests: unit 24/24, integration 8/8, wizard 8/8 — all green.
+- [ ] Iran field test re-run on the rebalanced subscription (wolf).
+- [ ] Telegram bot + usage monitor — moved to v1.3.
 
 ## Status — v1.1.0 / Rev.5 (2026-11-20, Agent: Rick)
 - [x] Hosted wizard built (`wizard-hosted/`), tested (8/8 mocked-API), deployed: https://bve-wizard.ilibve.workers.dev/

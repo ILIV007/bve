@@ -56,7 +56,8 @@ npm run build:wizard      # bundle the hosted wizard Worker
   ChaCha20-Poly1305); the panel offers aes-128-gcm / aes-256-gcm.
 - Stealth-style obfuscated WireGuard is recorded as a **v2 candidate**
   (Plan Rev.4), not in v1.
-- The Telegram bot + usage monitor are **v1.2** (Rev.5 took v1.1.0).
+- The Telegram bot + usage monitor are **v1.3** (Rev.5 took v1.1.0;
+  v1.2.0 is the panel UI overhaul + subscription rebalance).
 - Live since v1.1.0: the hosted wizard and a first panel are deployed
   and verified on the host account — see `CHANGELOG.md`. The Iran field
   test ([docs/FIELD-TEST.md](docs/FIELD-TEST.md)) remains the owner's
