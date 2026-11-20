@@ -1,7 +1,7 @@
 // bve hosted wizard — install page. Agent: Rick
 // BPB-simple by design: one token field, one button, progress, result.
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>bve — install wizard</title><style>
+<title>🪼 bve — install wizard</title><style>
 body{font-family:system-ui,sans-serif;background:#0b1220;color:#e6edf7;margin:0}.wrap{max-width:640px;margin:6vh auto;padding:0 16px}
 .logo{font-size:30px;font-weight:800}.logo span{color:#3b82f6}
 .card{background:#111a2e;border:1px solid #22304d;border-radius:14px;padding:18px;margin:14px 0}
@@ -11,8 +11,8 @@ label{font-size:13px;color:#8fa3bf;display:block;margin:12px 0 5px}pre{backgroun
 .mut{color:#8fa3bf;font-size:13px}.ok{color:#22c55e}code{background:#0d1526;padding:2px 6px;border-radius:6px}
 .privacy{border:1px solid #14532d;background:#0d1f16;border-radius:9px;padding:10px 12px;font-size:13px;color:#bbf7d0}
 </style></head><body><div class="wrap">
-<div class="logo">bve<span>.</span> wizard</div>
-<p class="mut">Installs the bve personal panel into <b>one</b> Cloudflare account — yours. Paste your own Cloudflare API token, pick the account, done.</p>
+<div class="logo">🪼 bve<span>.</span> wizard</div>
+<p class="mut">Installs the 🪼 bve personal panel into <b>one</b> Cloudflare account — yours. Paste your own Cloudflare API token, pick the account, done.</p>
 <p class="privacy">🔒 Your token is used only inside this request to talk to api.cloudflare.com. It is never stored, never logged, and never sent anywhere else.</p>
 <div class="card">
 <label>Cloudflare API token (Workers Scripts: Edit · Workers KV Storage: Edit · Account Settings: Read · User Details: Read)</label>
