@@ -10,13 +10,15 @@
 //   POST /xhttp/<proto>           XHTTP (stream-one / stream-up)
 //   POST /grpc/<proto>/<service>/Tun   gRPC (Gun) transport
 //   /api/*                        panel API (session required)
-import { loadConfig, saveConfig, parseCleanIPList, cleanIPListToText, VERSION } from './config.js';
+import { loadConfig, saveConfig, parseCleanIPList, cleanIPListToText, cleanIPEntries, validSubCount, VERSION, PORT_LADDER_TLS } from './config.js';
 import { verifyPassword, hashPassword, signJwt, verifyJwt, sessionCookie, clearCookie, readSessionCookie, loginRateLimited, recordLoginFailure, recordLoginSuccess } from './auth.js';
 import { StreamBuffer, handleProxySession } from './protocols/session.js';
 import { generateLinks, generateXray, generateSingbox, generateClash, subscriptionBody, generateRescueLinks, VARIANTS } from './sub/engine.js';
 import { registerWarp, warpConf } from './warp.js';
 import { loginPage, panelPage } from './ui.js';
 import { qrSvg } from './qr.js';
+import { fetchManifest, isNewer, applyUpdate, runAutoUpdate } from './update.js';
+import { connectBot, disconnectBot, handleBotUpdate } from './bot.js';
 import { b64encodeText, b64decode, concatBytes, dec, uuidv4, randomToken } from './util.js';
 
 const SECURITY_HEADERS = {
@@ -24,10 +26,11 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
+  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 function html(body, status = 200) { return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } }); }
 function json(obj, status = 200) { return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...SECURITY_HEADERS } }); }
-function notFound() { return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain' } }); }
+function notFound() { return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain', ...SECURITY_HEADERS } }); }
 
 async function isAuthed(request, cfg) {
   const token = readSessionCookie(request);
@@ -136,9 +139,10 @@ function handleGrpc(request, cfg, protocol, ctx) {
 }
 
 // ---------- DoH ----------
-async function handleDoh(request) {
+async function handleDoh(request, cfg) {
   const url = new URL(request.url);
-  const upstream = 'https://cloudflare-dns.com/dns-query';
+  // v1.3.0 (BPB sweep): the DoH upstream is a panel setting.
+  const upstream = (cfg && cfg.dohUpstream) || 'https://cloudflare-dns.com/dns-query';
   let res;
   if (request.method === 'POST') {
     res = await fetch(upstream, { method: 'POST', headers: { 'content-type': 'application/dns-message', accept: 'application/dns-message' }, body: request.body });
@@ -161,8 +165,95 @@ async function handleApi(request, cfg, env, rest) {
     if (typeof body.nat64 === 'boolean') cfg.nat64 = body.nat64;
     if (typeof body.cleanIPsText === 'string') cfg.cleanIPs = parseCleanIPList(body.cleanIPsText);
     if (body.ssMethod === 'aes-128-gcm' || body.ssMethod === 'aes-256-gcm') cfg.ssMethod = body.ssMethod;
+    // v1.3.0 — BPB options sweep + update-card fields.
+    if (typeof body.dohUpstream === 'string' && /^https:\/\/[^\s]+$/.test(body.dohUpstream.trim())) cfg.dohUpstream = body.dohUpstream.trim();
+    if (typeof body.echServerName === 'string' && /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/.test(body.echServerName.trim())) cfg.echServerName = body.echServerName.trim();
+    if (['chrome', 'firefox', 'safari', 'ios', 'android', 'random', 'unsafe'].includes(body.fingerprint)) cfg.fingerprint = body.fingerprint;
+    if (body.warpNoise && typeof body.warpNoise === 'object') {
+      const clamp = (v, lo, hi, dflt) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : dflt);
+      cfg.warpNoise = {
+        jc: clamp(body.warpNoise.jc, 1, 10, 5),
+        jmin: clamp(body.warpNoise.jmin, 10, 500, 50),
+        jmax: clamp(body.warpNoise.jmax, 10, 1000, 100),
+      };
+      if (cfg.warpNoise.jmax < cfg.warpNoise.jmin) cfg.warpNoise.jmax = cfg.warpNoise.jmin;
+    }
+    const portSel = (sel, ladder) => {
+      if (!Array.isArray(sel)) return undefined;
+      const picked = ladder.filter((p) => sel.includes(p));
+      return picked.length && picked.length < ladder.length ? picked : null;
+    };
+    if (body.portsTls !== undefined) cfg.portsTls = portSel(body.portsTls, PORT_LADDER_TLS);
+    if (body.portsPlain !== undefined) cfg.portsPlain = portSel(body.portsPlain, [80, 8080]);
+    if (typeof body.updateToken === 'string' && body.updateToken.trim()) cfg.updateToken = body.updateToken.trim();
+    if (body.clearUpdateToken === true) cfg.updateToken = '';
+    if (typeof body.autoUpdate === 'boolean') cfg.autoUpdate = body.autoUpdate;
+    if (body.subCount !== undefined) { const v = validSubCount(body.subCount); if (v !== null) cfg.subCount = v; }
     await saveConfig(env, cfg);
     return json({ ok: true });
+  }
+  if (action === 'cleanip-rank' && request.method === 'POST') {
+    // The owner's browser speed-test results (v1.3.0). Only addresses
+    // that are in the saved clean-IP list are accepted, timings are
+    // clamped to a sane band, and the stored ranking drives the
+    // fronted order of every subscription.
+    const body = await request.json().catch(() => ({}));
+    if (body.clear === true) {
+      cfg.cleanIPRanking = null;
+      cfg.cleanIPRankedAt = '';
+      await saveConfig(env, cfg);
+      return json({ ok: true, cleared: true });
+    }
+    const allowed = new Set(cleanIPEntries(cfg).map((e) => e.address));
+    const seen = new Set();
+    const results = [];
+    for (const r of Array.isArray(body.results) ? body.results : []) {
+      if (!r || !allowed.has(r.address) || seen.has(r.address)) continue;
+      const ms = Number(r.ms);
+      if (!Number.isFinite(ms) || ms <= 0) continue;
+      seen.add(r.address);
+      results.push({ address: r.address, ms: Math.min(60000, Math.round(ms)) });
+      if (results.length >= 64) break;
+    }
+    if (!results.length) return json({ ok: false, error: 'no usable measurements' }, 400);
+    results.sort((a, b) => a.ms - b.ms);
+    cfg.cleanIPRanking = results;
+    cfg.cleanIPRankedAt = new Date().toISOString();
+    await saveConfig(env, cfg);
+    return json({ ok: true, saved: results.length });
+  }
+  if (action === 'update' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if (body.do === 'check') {
+      try {
+        const m = await fetchManifest(fetch);
+        return json({ ok: true, current: VERSION, latest: m.version, updateAvailable: isNewer(m.version, VERSION) });
+      } catch (e) { return json({ ok: false, error: String(e.message || e) }, 502); }
+    }
+    if (body.do === 'apply') {
+      try {
+        const r = await applyUpdate(cfg, fetch);
+        return json({ ok: true, ...r });
+      } catch (e) { return json({ ok: false, error: String(e.message || e) }, 502); }
+    }
+    return json({ ok: false, error: 'unknown update action' }, 400);
+  }
+  if (action === 'bot' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    if (body.do === 'connect') {
+      if (typeof body.token === 'string' && body.token.trim()) cfg.botToken = body.token.trim();
+      try {
+        const r = await connectBot(cfg, new URL(request.url).hostname, fetch);
+        await saveConfig(env, cfg);
+        return json({ ok: true, username: r.username });
+      } catch (e) { return json({ ok: false, error: String(e.message || e) }, 502); }
+    }
+    if (body.do === 'disconnect') {
+      await disconnectBot(cfg, fetch);
+      await saveConfig(env, cfg);
+      return json({ ok: true });
+    }
+    return json({ ok: false, error: 'unknown bot action' }, 400);
   }
   if (action === 'password' && request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -193,7 +284,7 @@ async function handleApi(request, cfg, env, rest) {
   if (action === 'warp' && rest[1] === 'conf') {
     if (!cfg.warp) return new Response('warp not configured', { status: 404 });
     const pro = new URL(request.url).searchParams.get('pro') === '1';
-    return new Response(warpConf(cfg.warp, { amnezia: pro }), { headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+    return new Response(warpConf(cfg.warp, { amnezia: pro, noise: cfg.warpNoise }), { headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
   }
   return json({ ok: false, error: 'unknown action' }, 404);
 }
@@ -215,7 +306,17 @@ export default {
     if (rest.length === 2 && rest[0] === 'xhttp' && ['vless', 'trojan'].includes(rest[1])) return handleXhttp(request, cfg, rest[1], ctx);
     if (rest.length >= 3 && rest[0] === 'grpc' && ['vless', 'trojan'].includes(rest[1])) return handleGrpc(request, cfg, rest[1], ctx);
 
-    if (rest[0] === 'dns-query') return handleDoh(request);
+    if (rest[0] === 'dns-query') return handleDoh(request, cfg);
+
+    if (rest[0] === 'bot') {
+      // Telegram webhook (v1.3.0). Auth = the secret token Telegram
+      // echoes in a header (set at Connect time); no session involved.
+      if (request.method !== 'POST' || !cfg.botToken || !cfg.botSecret) return notFound();
+      if (request.headers.get('x-telegram-bot-api-secret-token') !== cfg.botSecret) return new Response('unauthorised', { status: 401 });
+      const update = await request.json().catch(() => null);
+      if (update) ctx.waitUntil(handleBotUpdate(cfg, host, update, fetch, (c) => saveConfig(env, c)).catch(() => {}));
+      return json({ ok: true });
+    }
 
     if (rest[0] === 'qr') {
       // QR code (SVG) for a subscription URL, mirroring the /sub routes:
@@ -269,9 +370,21 @@ export default {
     }
     if (rest.length === 0) {
       if (!(await isAuthed(request, cfg))) return new Response(null, { status: 302, headers: { location: `${prefix}/login` } });
-      return html(panelPage({ ...cfg, version: VERSION }, host));
+      const page = html(panelPage({ ...cfg, version: VERSION }, host));
+      // The Clean-IP speed test times TLS handshakes to the owner's own
+      // candidate IPs from their browser — allow exactly those origins
+      // in this page's CSP connect-src, nothing more.
+      const ipOrigins = [...new Set(cleanIPEntries(cfg).map((e) => e.address))].slice(0, 40).map((a) => 'https://' + a).join(' ');
+      if (ipOrigins) page.headers.set('content-security-policy', SECURITY_HEADERS['content-security-policy'].replace("connect-src 'self'", `connect-src 'self' ${ipOrigins}`));
+      return page;
     }
     return notFound();
+  },
+  // Weekly auto-update (v1.3.0). The wizard sets the cron schedule for
+  // Worker installs; Pages has no cron triggers (manual updates there).
+  // Toggle is OFF by default and a no-op without a saved update token.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runAutoUpdate(env, fetch).catch(() => {}));
   },
 };
 export { cleanIPListToText, dec };

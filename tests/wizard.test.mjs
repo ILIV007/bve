@@ -14,7 +14,7 @@ const PANEL_CODE = gzipSync(Buffer.from(PANEL_SRC, 'utf8')).toString('base64');
 
 function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false } = {}) {
   const calls = [];
-  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate };
+  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, schedules: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
   const ok = (result) => new Response(JSON.stringify({ success: true, result, errors: [], messages: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
@@ -25,6 +25,10 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false } = 
       store.probes++;
       const down = store.panelDownUntilRecreate && !store.recreated;
       return new Response(down ? 'error code: 1101' : '<html>login</html>', { status: down ? 500 : 200 });
+    }
+    if (u.startsWith('https://bve.pages.dev')) {
+      assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
+      return new Response(null, { status: 302, headers: { location: '/x/login' } });
     }
     assert.ok(u.startsWith(API), 'installer must only call api.cloudflare.com, got: ' + u);
     const path = u.slice(API.length);
@@ -53,7 +57,22 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false } = 
       return ok({ id: 'bve' });
     }
     if (path === '/accounts/acc1/workers/scripts/bve/subdomain' && opts.method === 'POST') return ok({ enabled: true });
+    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules.schedules }); }
     if (path === '/accounts/acc1/workers/subdomain') return ok({ subdomain: 'tester' });
+    if (path === '/accounts/acc1/pages/projects/bve' && (opts.method || 'GET') === 'GET') {
+      if (!store.pagesProject) return new Response(JSON.stringify({ success: false, errors: [{ code: 8000002, message: 'Project not found' }] }), { status: 404 });
+      return ok({ name: 'bve', subdomain: 'bve.pages.dev' });
+    }
+    if (path === '/accounts/acc1/pages/projects' && opts.method === 'POST') {
+      store.pagesCreates++;
+      store.pagesProject = JSON.parse(opts.body);
+      return ok({ name: store.pagesProject.name, subdomain: store.pagesProject.name + '.pages.dev' });
+    }
+    if (path === '/accounts/acc1/pages/projects/bve' && opts.method === 'PATCH') { store.pagesPatch = JSON.parse(opts.body); return ok({ name: 'bve', subdomain: 'bve.pages.dev' }); }
+    if (path === '/accounts/acc1/pages/projects/bve/deployments' && opts.method === 'POST') {
+      store.pagesDeployment = { manifest: opts.body.get('manifest'), code: await opts.body.get('_worker.js').text() };
+      return ok({ id: 'dep1' });
+    }
     throw new Error('mock: unhandled ' + (opts.method || 'GET') + ' ' + path);
   };
   return { fetchImpl, calls, store };
@@ -113,16 +132,28 @@ test('wizard: install self-heals a 1101 first upload via delete + re-upload', as
   assert.ok(logs.some((l) => l.includes('recreating')));
 });
 
-test('wizard worker: GET / serves the page with the token-privacy line', async () => {
+test('wizard worker: GET / serves the v1.3 page (token link, terminal, targets, version)', async () => {
   const res = await worker.fetch(new Request('https://bve-wizard.example/'));
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.ok(body.includes('bve'));
   assert.ok(body.includes('never stored'));
   assert.ok(body.includes('api.cloudflare.com'));
+  assert.ok(body.includes('https://dash.cloudflare.com/profile/api-tokens'), 'BPB-style quick token link');
+  assert.ok(body.includes('Edit Cloudflare Workers'), 'token micro-guide');
+  assert.ok(body.includes('id="term"'), 'terminal console');
+  assert.ok(body.includes('value="pages"'), 'worker/pages target selector');
+  const { VERSION } = await import('../src/config.js');
+  assert.ok(body.includes('v' + VERSION), 'wizard shows the version it installs');
+  assert.ok(res.headers.get('content-security-policy'), 'CSP header present');
 });
 
-test('wizard worker: POST /api/verify + /api/install run the full flow', async () => {
+async function readNdjson(res) {
+  const text = await res.text();
+  return text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+test('wizard worker: POST /api/verify + /api/install stream the full flow as NDJSON', async () => {
   const mock = makeCfMock();
   await withMock(mock, async () => {
     const v = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
@@ -136,16 +167,64 @@ test('wizard worker: POST /api/verify + /api/install run the full flow', async (
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token: TOKEN, accountId: 'acc1', adminUser: 'admin', adminPassword: '' }),
     }));
-    const ij = await i.json();
-    assert.equal(ij.ok, true, ij.error || '');
-    assert.ok(ij.panelUrl.startsWith('https://bve.tester.workers.dev/'));
-    assert.ok(ij.adminPassword);
-    assert.ok(!JSON.stringify(ij).includes(TOKEN));
+    assert.match(i.headers.get('content-type'), /ndjson/);
+    const events = await readNdjson(i);
+    const result = events.find((e) => e.type === 'result');
+    assert.ok(result && result.ok, 'result event streamed');
+    assert.equal(result.target, 'worker');
+    assert.ok(result.panelUrl.startsWith('https://bve.tester.workers.dev/'));
+    assert.ok(result.adminPassword);
+    assert.ok(events.filter((e) => e.type === 'log').length >= 6, 'terminal lines streamed from real installer logs');
+    assert.ok(events.some((e) => e.type === 'log' && /Auto-update schedule set/.test(e.msg)), 'cron step narrated');
+    assert.ok(!JSON.stringify(events).includes(TOKEN), 'token never echoed in the stream');
+    assert.deepEqual(mock.store.schedules.schedules, [{ cron: '17 4 * * 1' }]);
+    assert.deepEqual(mock.store.config.deploy, { target: 'worker', accountId: 'acc1' });
   });
   for (const c of mock.calls) {
     if (c.auth) assert.ok(c.url.startsWith(API), 'token must only ever go to api.cloudflare.com');
     else assert.ok(c.url.startsWith(API) || c.url.startsWith('https://bve.tester.workers.dev'), 'unexpected unauthenticated call: ' + c.url);
   }
+});
+
+test('wizard: pages install creates the project with the KV binding and deploys _worker.js', async () => {
+  const mock = makeCfMock();
+  const logs = [];
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', target: 'pages' }, PANEL_CODE, (m) => logs.push(m)));
+  assert.equal(r.target, 'pages');
+  assert.equal(r.project, 'bve');
+  assert.equal(r.panelUrl, `https://bve.pages.dev/${mock.store.config.securePath}/`);
+  assert.ok(logs.some((l) => /Pages project/.test(l)), 'pages steps narrated to the terminal');
+  assert.equal(mock.store.pagesProject.deployment_configs.production.kv_namespaces.BVE_STORE.namespace_id, 'ns1');
+  assert.equal(mock.store.pagesDeployment.manifest, '{}');
+  assert.ok(mock.store.pagesDeployment.code.includes('panel bundle marker'));
+  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: 'bve' });
+  assert.equal(mock.store.scriptCode, null, 'no Worker script uploaded in pages mode');
+  assert.ok(r.adminPassword && await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+});
+
+test('wizard: pages update mode reuses the project and re-attaches the binding', async () => {
+  const mock = makeCfMock();
+  await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
+  const createsAfterFirst = mock.store.pagesCreates;
+  mock.store.pagesPatch = null;
+  const r2 = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
+  assert.equal(r2.updated, true);
+  assert.equal(mock.store.pagesCreates, createsAfterFirst, 'no second project created');
+  assert.ok(mock.store.pagesPatch, 'binding config refreshed via PATCH');
+  assert.equal(mock.store.pagesPatch.deployment_configs.production.kv_namespaces.BVE_STORE.namespace_id, 'ns1');
+});
+
+test('wizard worker: releases endpoints serve the manifest and the real bundle', async () => {
+  const m = await worker.fetch(new Request('https://bve-wizard.example/releases/latest.json'));
+  assert.equal(m.status, 200);
+  const manifest = await m.json();
+  const { VERSION } = await import('../src/config.js');
+  assert.equal(manifest.version, VERSION);
+  assert.equal(manifest.bundle, '/releases/panel.b64');
+  const b = await worker.fetch(new Request('https://bve-wizard.example/releases/panel.b64'));
+  assert.equal(b.status, 200);
+  const code = await decodePanelCode((await b.text()).trim());
+  assert.ok(code.length > 10000 && code.includes('bve'), 'served bundle decodes to the panel');
 });
 
 test('wizard worker: rejects missing token and unknown routes', async () => {

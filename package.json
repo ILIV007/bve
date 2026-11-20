@@ -1,13 +1,13 @@
 {
   "name": "bve",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "bve — personal Cloudflare Worker panel (single-user). Agent: Rick",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:wizard": "node scripts/build-wizard.mjs",
-    "test": "node --test tests/unit.test.mjs",
+    "test": "node --test tests/unit.test.mjs tests/update.test.mjs tests/bot.test.mjs",
     "test:integration": "node --test tests/integration.test.mjs",
     "test:wizard": "node --test tests/wizard.test.mjs",
     "dev": "node scripts/dev.mjs"

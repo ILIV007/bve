@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { md5, sha224Hex, sha256, toHex, enc, dec, concatBytes, parseUuid, formatUuid, b64decode } from '../src/util.js';
-import { parseCleanIPList, cleanIPListToText, defaultConfig } from '../src/config.js';
+import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX } from '../src/config.js';
 import { hashPassword, verifyPassword, signJwt, verifyJwt } from '../src/auth.js';
 import { evpBytesToKey, SsEncryptor, SsDecryptor, KEY_LEN } from '../src/protocols/ss.js';
 import { StreamBuffer, handleProxySession } from '../src/protocols/session.js';
-import { buildDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, fragmentFinalmask, descriptorToLink } from '../src/sub/engine.js';
+import { buildDescriptors, servedDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, fragmentFinalmask, descriptorToLink, filterLadder, echConfigList } from '../src/sub/engine.js';
 import { DEFAULT_CLEAN_IPS } from '../src/config.js';
 import { qrMatrix, qrSvg } from '../src/qr.js';
 import { generateWireguardKeypair, wireguardPublicFromPrivate, registerWarp, warpConf } from '../src/warp.js';
@@ -331,4 +331,67 @@ test('warp registration parses config; conf renders Amnezia noise', async () => 
   assert.match(conf, /Jc = 5/); assert.match(conf, /Jmin = 50/); assert.match(conf, /Jmax = 100/);
   const plainConf = warpConf(warp);
   assert.ok(!/Jc =/.test(plainConf));
+});
+
+test('v1.3: subCount pattern is 10n+3 within the cap', () => {
+  assert.deepEqual(subCountOptions(), [13, 23, 33, 43, 53, 63, 73, 83, 93, 103]);
+  assert.equal(SUB_COUNT_MAX, 103);
+  assert.equal(validSubCount(23), 23);
+  assert.equal(validSubCount('33'), 33);
+  assert.equal(validSubCount(13), 13);
+  assert.equal(validSubCount(103), 103);
+  assert.equal(validSubCount(24), null);
+  assert.equal(validSubCount(3), null);
+  assert.equal(validSubCount(113), null);
+  assert.equal(validSubCount('abc'), null);
+  assert.equal(validSubCount(undefined), null);
+  assert.equal(defaultConfig().subCount, 23);
+});
+
+test('v1.3: served set is a strict priority prefix of the full pool', () => {
+  const cfg = testCfg();
+  const all = buildDescriptors(cfg, HOST);
+  const served = servedDescriptors(cfg, HOST);
+  assert.equal(served.length, Math.min(23, all.length));
+  assert.deepEqual(served, all.slice(0, served.length), 'prefix — fill follows priority order, never reorders');
+  const links = generateLinks(cfg, HOST, 'plain');
+  assert.equal(links.length, served.length, 'links honour the count (no warp in this cfg)');
+  assert.equal(generateXray(cfg, HOST, 'plain').outbounds.filter((o) => o.tag.startsWith('proxy-')).length, served.length);
+  assert.equal(generateSingbox(cfg, HOST, 'plain').outbounds.filter((o) => o.tag.startsWith('proxy-')).length, served.length);
+  assert.ok(generateClash(cfg, HOST, 'plain').split('\n').filter((l) => l.startsWith('  - {')).length >= served.length);
+  // Count above the pool size serves everything, unpadded.
+  cfg.subCount = 103;
+  assert.equal(servedDescriptors(cfg, HOST).length, all.length);
+  // The default sub still LEADS with the fronted-443 block.
+  cfg.subCount = 23;
+  const first = generateLinks(cfg, HOST, 'plain')[0];
+  assert.ok(first.includes('104.16.132.229:443') || first.includes('188.114.99.1'), 'fronted first');
+});
+
+test('v1.3: clean-IP ranking reorders fronted entries and the rescue pick', () => {
+  const cfg = testCfg(); // clean IPs: 104.16.132.229 (443), 188.114.99.1:8443
+  cfg.cleanIPs = ['104.16.132.229', '188.114.99.1', '172.67.190.1'];
+  assert.deepEqual(orderedCleanIPEntries(cfg).map((e) => e.address), ['104.16.132.229', '188.114.99.1', '172.67.190.1'], 'curated order without a ranking');
+  cfg.cleanIPRanking = [{ address: '172.67.190.1', ms: 90 }, { address: '104.16.132.229', ms: 240 }];
+  assert.deepEqual(orderedCleanIPEntries(cfg).map((e) => e.address), ['172.67.190.1', '104.16.132.229', '188.114.99.1'], 'measured fastest first, unmeasured keep curated order after');
+  const rescue = generateRescueLinks(cfg, HOST);
+  assert.ok(rescue[0].includes('172.67.190.1'), 'rescue leads with the owner-measured fastest IP');
+  const links = generateLinks(cfg, HOST, 'plain');
+  assert.ok(links[0].includes('172.67.190.1:443'), 'subscription leads with the fastest fronted IP');
+});
+
+test('v1.3: sweep settings thread through (ECH name, fingerprint, port filter)', () => {
+  const cfg = testCfg();
+  cfg.echServerName = 'ech.example.com';
+  assert.equal(echConfigList(cfg), 'ech.example.com+udp://1.1.1.1');
+  const echLinks = generateLinks(cfg, HOST, 'ech');
+  assert.ok(echLinks.some((l) => l.includes('ech.example.com')), 'ECH links carry the custom server name');
+  cfg.fingerprint = 'firefox';
+  assert.ok(generateLinks(cfg, HOST, 'plain').some((l) => l.includes('fp=firefox')), 'fingerprint setting reaches links');
+  assert.deepEqual(filterLadder([443, 8443, 2053], [8443]), [8443]);
+  assert.deepEqual(filterLadder([443, 8443], []), [443, 8443], 'empty selection falls back to the full ladder');
+  assert.deepEqual(filterLadder([443, 8443], [9999]), [443, 8443], 'a selection emptying the ladder falls back');
+  cfg.portsTls = [443];
+  const ds = buildDescriptors(cfg, HOST);
+  assert.ok(ds.filter((d) => d.tls && d.address === HOST).every((d) => d.port === 443 || d.protocol === 'ss'), 'TLS ladder filtered to 443');
 });

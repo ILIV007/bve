@@ -1,69 +1,98 @@
-# bve
+# 🪼 bve
 
-**bve** is a personal, single-user Cloudflare Worker panel — a clean-room
-build inspired by the best of BPB-Worker-Panel and edgetunnel (design
+**bve** is a personal, single-user Cloudflare panel — a clean-room build
+inspired by the best of BPB-Worker-Panel and edgetunnel (design
 references only; no code copied). It runs entirely inside **one**
-Cloudflare account on its `workers.dev` subdomain: no custom domain, no
-second host, nothing extra.
+Cloudflare account: no custom domain, no second host, nothing extra.
 
-> Agent: Rick — see `CHANGELOG.md` for the full build record and
-> `PLAN.md` for the locked Plan Rev.4 + Rev.5 amendment.
+> ### 🚀 Install yours in about a minute → **[bve-wizard.ilibve.workers.dev](https://bve-wizard.ilibve.workers.dev/)**
+> Open the wizard, paste your own Cloudflare API token, pick **Worker**
+> or **Pages**, and watch the live terminal install your panel.
 
-## What it does
-- **Hosted wizard install (BPB-style, Plan Rev.5):** open
-  [bve-wizard.ilibve.workers.dev](https://bve-wizard.ilibve.workers.dev/),
-  paste your own Cloudflare API token, and the wizard creates the KV
-  store, seeds secrets, deploys the Worker into your account and hands
-  you the panel link. The token is used only inside that request
-  against `api.cloudflare.com` and is never stored or logged.
-- **Panel** under a compulsory random secure path, JWT (HS256) session
-  cookie, rate-limited login. English UI with a Persian (RTL) toggle.
-- **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm) over
-  WebSocket, XHTTP and gRPC transports. HTTPS port ladder
-  443/8443/2053/2083/2087/2096.
-- **Subscriptions generated 100% locally** (never a hosted converter) for
-  share links, Xray, sing-box and Clash/Mihomo — in three variants:
-  **Plain** (default), **Enhanced** (double-fragment finalmask with plural
-  `lengths`/`delays` + `fp=unsafe`) and **ECH** (`cloudflare-ech.com`).
-- **Rescue subscription:** 1–2 maximally-compatible 443 configs on a
-  stable path (GuestHole pattern).
-- **Clean IPs:** ADD.txt-style list (`IP:port#remark` per line), edited in
-  the panel; configs are multiplied across the list with only the address
-  swapped — SNI/Host/path untouched.
-- **Warp / Warp Pro:** one-click Warp registration from the panel,
-  WireGuard `.conf` plus an Amnezia variant (Jc=5, Jmin=50, Jmax=100).
-- **Private DoH** route and **ProxyIP + NAT64** rescue dialling when a
-  direct connection fails.
+**Current version: 1.3.0** — see `CHANGELOG.md` for the full record and
+`PLAN.md` for the plan. Agent: Rick.
 
-## Quick start
-See [docs/INSTALL.md](docs/INSTALL.md). TL;DR: open
-**https://bve-wizard.ilibve.workers.dev/**, paste a Cloudflare API
-token for the one account you want bve on, click Install.
+## The wizard
+
+- **Hosted install (BPB-style):** the wizard creates the `BVE_STORE` KV
+  namespace, seeds your secrets, deploys the panel into **your**
+  account and hands you the panel link + a one-time password. Your
+  token is used only inside that request, only against
+  `api.cloudflare.com`, and is **never stored or logged**.
+- **Worker or Pages:** install the panel as a Worker on
+  `workers.dev`, or as a Pages project on `pages.dev` — same panel,
+  same config, your choice (the wizard explains the one difference:
+  Pages has no cron, so auto-update is manual there).
+- **Live terminal console:** installation streams its real steps —
+  token check, KV, config, upload, probe — as terminal lines while
+  they happen. Nothing is simulated.
+- **Quick token link:** a one-click path to Cloudflare's token page
+  with a 3-line guide to the exact template/permissions.
+
+## The panel
+
+- Random **secure path**, PBKDF2 password, JWT (HS256) session,
+  rate-limited login. English UI with a Persian (RTL) toggle.
+- **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm)
+  over WebSocket, XHTTP and gRPC. TLS port ladder
+  443/8443/2053/2083/2087/2096 (+ plain 80/8080).
+- **Subscriptions generated 100% locally** (never a hosted converter):
+  share links, Xray, sing-box and Clash/Mihomo, in **Plain**,
+  **Enhanced** (double-fragment finalmask + `fp=unsafe`) and **ECH**
+  variants — ordered **fronted-443-first**, the order proven on
+  Iranian ADSL (see `docs/FIELD-TEST.md`).
+- **Config count setting:** 13 / 23 / 33 / … / 103 per subscription
+  (default **23**), filled strictly by priority — strongest first,
+  never padded.
+- **⚡ Clean-IP speed test:** one click in the panel times the clean
+  IPs from **your own browser and network**, saves your personal
+  ranking, and your subscriptions lead with your fastest IPs.
+- **Clean IPs:** ADD.txt-style list (`IP:port#remark`), multiplied
+  across configs with only the address swapped.
+- **Rescue subscription:** 1–2 maximally-compatible fronted :443
+  configs on a stable path (GuestHole pattern).
+- **Warp / Warp Pro:** one-click registration, WireGuard `.conf` +
+  Amnezia variant with editable noise (Jc/Jmin/Jmax).
+- **In-panel updates:** check/apply from the wizard host's release
+  channel; optional **weekly auto-update** (off by default, Worker
+  installs). Your update token lives only in the panel's KV — never
+  in the Worker code.
+- **Telegram bot:** connect a BotFather bot in Settings; the first
+  /start binds you as owner and the bot delivers your subscription
+  links (BPB-style).
+- **Private DoH** route, **ProxyIP + NAT64** rescue dialling, and a
+  BPB-sweep settings set (DoH upstream, ECH server name, uTLS
+  fingerprint, port toggles).
+
+## Docs
+
+- [docs/INSTALL.md](docs/INSTALL.md) — install, Worker vs Pages, updates
+- [docs/FIELD-TEST.md](docs/FIELD-TEST.md) — the Iran field-test record
+- [docs/RESEARCH-ADSL.md](docs/RESEARCH-ADSL.md) — ADSL strengthening research
+- [CHANGELOG.md](CHANGELOG.md) · [PLAN.md](PLAN.md)
 
 ## Development
+
 ```sh
-npm test                  # unit tests
-npm run test:integration  # Miniflare integration tests
+npm test                  # unit + update + bot tests
 npm run test:wizard       # hosted-wizard tests (mocked CF API)
+npm run test:integration  # Miniflare integration tests
 npm run build             # bundle dist/worker.js
 npm run build:wizard      # bundle the hosted wizard Worker
 ```
 
 ## Scope notes (honest list)
-- XHTTP support covers stream-one / stream-up (single-request streaming);
-  split-mode separate download channels are not implemented.
-- Shadowsocks supports the AES-GCM methods (WebCrypto has no
-  ChaCha20-Poly1305); the panel offers aes-128-gcm / aes-256-gcm.
-- Stealth-style obfuscated WireGuard is recorded as a **v2 candidate**
-  (Plan Rev.4), not in v1.
-- The Telegram bot + usage monitor are **v1.3** (Rev.5 took v1.1.0;
-  v1.2.0 is the panel UI overhaul + subscription rebalance).
-- Live since v1.1.0: the hosted wizard and a first panel are deployed
-  and verified on the host account — see `CHANGELOG.md`. The Iran field
-  test ([docs/FIELD-TEST.md](docs/FIELD-TEST.md)) remains the owner's
-  post-install step.
+
+- XHTTP covers stream modes; SS covers AES-GCM methods only.
+- Stealth-style obfuscated WireGuard is a recorded **v2 candidate**.
+- The wizard's install leg and the in-panel self-update are
+  mock-tested end-to-end; a live install with a real visitor token
+  on a fresh account remains the owner's first-run experience (the
+  v1.1.0 host-account install was performed with the wizard's exact
+  steps — see CHANGELOG).
 
 ## Licence
-Personal project of the owner. Reference projects keep their own licences
-(BPB: GPL-3.0, edgetunnel: GPL-2.0); bve is a clean-room implementation and
-contains no code from them.
+
+Personal project of the owner. Reference projects keep their own
+licences (BPB: GPL-3.0, edgetunnel: GPL-2.0); bve is a clean-room
+implementation and contains no code from them.
