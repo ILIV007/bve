@@ -80,10 +80,18 @@ test('API requires auth; settings save works when authed', async () => {
 test('subscription endpoints: links, xray, singbox, clash, rescue', async () => {
   let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`);
   assert.equal(res.status, 200);
+  assert.equal(res.headers.get('profile-title'), 'base64:' + Buffer.from('🪼 bve').toString('base64'));
   const decoded = dec.decode(Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0)));
   assert.match(decoded, /vless:\/\//);
   assert.match(decoded, /trojan:\/\//);
   assert.match(decoded, /ss:\/\//);
+  // v1.2.0 ordering: the first link is a fronted-443 VLESS via the first
+  // configured clean IP (the settings test above set it to 104.16.0.1),
+  // with SNI still the panel host — address-only swap.
+  const firstLink = decoded.split('\n')[0];
+  assert.ok(firstLink.startsWith('vless://'), firstLink);
+  assert.match(firstLink, /@104\.16\.0\.1:443\?/);
+  assert.match(firstLink, /sni=localhost/);
 
   res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/enhanced/xray`);
   const xray = await res.json();
@@ -97,6 +105,17 @@ test('subscription endpoints: links, xray, singbox, clash, rescue', async () => 
   assert.equal(res.status, 200);
   const rescue = dec.decode(Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0)));
   assert.match(rescue, /vless:\/\//);
+});
+
+test('QR endpoint: SVG for sub + rescue URLs', async () => {
+  let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /image\/svg\+xml/);
+  const svg = await res.text();
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/);
+  assert.match(svg, /<path d="M/);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/rescue`);
+  assert.equal(res.status, 200);
 });
 
 function vlessFrameToEcho(payloadText) {
