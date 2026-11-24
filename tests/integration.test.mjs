@@ -40,7 +40,7 @@ test('unknown root path 404s; login page renders', async () => {
   assert.equal(res.status, 404);
   res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`);
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /bve/);
+  assert.match(await res.text(), /Sign in/);
 });
 
 test('login flow: bad password 401, good password 302 + session cookie, panel loads', async () => {
@@ -77,10 +77,37 @@ test('API requires auth; settings save works when authed', async () => {
   assert.deepEqual(await res.json(), { ok: true });
 });
 
+test('http on a workers.dev host redirects to https; language persists and renders RTL (C, A6)', async () => {
+  const res = await mf.dispatchFetch(`http://bve.test.workers.dev/${cfg.securePath}/login`, { redirect: 'manual' });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), `https://bve.test.workers.dev/${cfg.securePath}/login`);
+
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  const cookie = login.headers.get('set-cookie');
+  const saved = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ lang: 'fa' }),
+  });
+  assert.deepEqual(await saved.json(), { ok: true });
+  const page = await (await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie } })).text();
+  assert.match(page, /dir="rtl"/);
+  assert.match(page, /اشتراک‌ها/);
+  assert.match(page, /data-lang="fa" class="on"/);
+  // restore English for the remaining tests
+  await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ lang: 'en' }),
+  });
+});
+
 test('subscription endpoints: links, xray, singbox, clash, rescue', async () => {
   let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`);
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get('profile-title'), 'base64:' + Buffer.from('🪼 bve').toString('base64'));
+  // v1.4.0 (I): no fingerprint headers on subscription responses.
+  assert.equal(res.headers.get('profile-title'), null);
+  assert.equal(res.headers.get('subscription-userinfo'), null);
   const decoded = dec.decode(Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0)));
   assert.match(decoded, /vless:\/\//);
   assert.match(decoded, /trojan:\/\//);

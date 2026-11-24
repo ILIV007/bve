@@ -15,6 +15,7 @@ const root = new URL('../', import.meta.url).pathname;
 const panel = await build({
   entryPoints: [root + 'src/index.js'],
   bundle: true, format: 'esm', platform: 'neutral', target: 'es2022',
+  minify: true, // v1.4.0 (I): shipped bundle is minified, source stays readable
   external: ['cloudflare:sockets'], write: false,
 });
 const panelCode = panel.outputFiles[0].text;
@@ -38,6 +39,7 @@ mkdirSync(root + 'dist/wizard-deploy', { recursive: true });
 const wiz = await build({
   entryPoints: [root + 'wizard-hosted/index.js'],
   bundle: true, format: 'esm', platform: 'neutral', target: 'es2022',
+  minify: true, // v1.4.0 (I): shipped bundle is minified, source stays readable
   external: ['cloudflare:sockets'], write: false,
 });
 const wizCode = wiz.outputFiles[0].text;

@@ -3,7 +3,7 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 export const KV_KEY = 'config';
 // The hosted wizard doubles as the public update source (the GitHub
 // repo is private): panels fetch the release manifest + bundle from it.
@@ -83,6 +83,13 @@ export function defaultConfig() {
     subCount: SUB_COUNT_DEFAULT,
     cleanIPRanking: null, // [{address, ms}] ascending, from the speed test
     cleanIPRankedAt: '',
+    // v1.4.0 — UI language (en|fa|ar|ru|zh|es|tr|de|fr), persisted in
+    // this config; fa/ar render RTL. installCompleted is set by the
+    // wizard only at the very end of a successful install (v1.4.0,
+    // lost-password fix): a config without it means the install never
+    // finished, so the next run regenerates + shows the password.
+    lang: 'en',
+    installCompleted: false,
     createdAt: new Date().toISOString(),
   };
 }
@@ -91,7 +98,7 @@ export function defaultConfig() {
 // touching any secret or user setting already present.
 export function applyDefaults(cfg) {
   const d = defaultConfig();
-  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt']) {
+  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
   }
   return cfg;

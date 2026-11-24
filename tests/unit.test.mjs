@@ -273,12 +273,18 @@ test('ordering: clean-IP entry pinned to a non-443 port sorts after the ladder',
   assert.equal(ds[idx8443].port, 8443);
 });
 
-test('branding: 🪼 in link remarks, clash names; rescue fronted via proven IPs', () => {
+test('remarks are neutral (no brand in link names); rescue fronted via proven IPs (I)', () => {
   const cfg = defaultConfig();
   const links = generateLinks(cfg, HOST, 'plain');
-  for (const l of links.slice(0, 6)) assert.ok(decodeURIComponent(l.split('#')[1]).startsWith('🪼 bve'), l);
+  for (const l of links.slice(0, 6)) {
+    const name = decodeURIComponent(l.split('#')[1]);
+    assert.ok(name.startsWith('VLESS · WS ·') || name.startsWith('TROJAN · WS ·'), name);
+    assert.ok(!name.includes('bve'), name);
+  }
   const clash = generateClash(cfg, HOST, 'plain');
-  assert.match(clash, /🪼 bve · VLESS · WS · 172\.67\.190\.1 · 443/);
+  assert.match(clash, /VLESS · WS · 172\.67\.190\.1 · 443/);
+  assert.ok(!clash.includes('🪼 bve'), 'no brand in clash output');
+  assert.match(clash, /MATCH,main/);
   const rescue = generateRescueLinks(cfg, HOST);
   assert.equal(rescue.length, 2);
   assert.match(rescue[0], /@172\.67\.190\.1:443\?/);
@@ -394,4 +400,35 @@ test('v1.3: sweep settings thread through (ECH name, fingerprint, port filter)',
   cfg.portsTls = [443];
   const ds = buildDescriptors(cfg, HOST);
   assert.ok(ds.filter((d) => d.tls && d.address === HOST).every((d) => d.port === 443 || d.protocol === 'ss'), 'TLS ladder filtered to 443');
+});
+
+import { STRINGS, LANGS, LANG_CODES, validLang, isRtl, t } from '../src/i18n.js';
+import { panelPage, loginPage } from '../src/ui.js';
+
+test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
+  assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
+  const keys = Object.keys(STRINGS.en);
+  assert.ok(keys.length >= 80, 'panel string catalogue is complete');
+  for (const l of LANGS) {
+    for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
+    assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');
+  }
+  assert.equal(validLang('xx'), 'en');
+  assert.equal(t('fa', 'subs'), 'اشتراک‌ها');
+  assert.equal(t('xx', 'subs'), STRINGS.en.subs, 'unknown language falls back to English');
+});
+
+test('ui: panel renders in every language with accordion subs, raw card, clients tab, channel footer (A/A2/A3/A4/A6)', () => {
+  for (const l of LANGS) {
+    const c = testCfg(); c.lang = l.code; c.version = '1.4.0';
+    const html = panelPage(c, HOST);
+    assert.ok(html.includes('<details class="acc"'), `${l.code}: variant accordions present`);
+    assert.ok(html.includes('RAW'), `${l.code}: raw subscription card present`);
+    assert.ok(html.includes('data-pane="clients"'), `${l.code}: clients tab present`);
+    assert.ok(html.includes('https://t.me/ILIVIR3'), `${l.code}: channel link present`);
+    assert.ok(html.includes('github.com/2dust/v2rayNG'), `${l.code}: client repo links present`);
+    assert.ok(html.includes(`data-lang="${l.code}" class="on"`), `${l.code}: switcher marks the active language`);
+    const lp = loginPage(c);
+    assert.ok(lp.includes(`lang="${l.code}"`), `${l.code}: login page language`);
+  }
 });

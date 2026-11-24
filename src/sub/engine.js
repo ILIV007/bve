@@ -54,8 +54,11 @@ function transportPath(cfg, protocol, transport) {
 export function buildDescriptors(cfg, host) {
   const out = [];
   const push = (protocol, transport, port, tls, address = host) => {
+    // v1.4.0 (I): remarks are neutral — no brand, no panel name — so a
+    // leaked/shared link does not advertise the panel. The remark is
+    // display-only; clients parse scheme/host/params, not the name.
     out.push({
-      name: `🪼 bve · ${protocol.toUpperCase()} · ${transport.toUpperCase()} · ${address === host ? '' : address + ' · '}${port}`,
+      name: `${protocol.toUpperCase()} · ${transport.toUpperCase()} · ${address === host ? '' : address + ' · '}${port}`,
       protocol, transport, address, port, tls,
       sni: host, hostHeader: host,
       path: transportPath(cfg, protocol, transport),
@@ -144,8 +147,8 @@ export function servedDescriptors(cfg, host) {
 export function generateLinks(cfg, host, variant = 'plain') {
   const links = servedDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
   if (cfg.warp) {
-    links.push(warpLink(cfg.warp, '🪼 bve · Warp'));
-    links.push(warpLink(cfg.warp, '🪼 bve · Warp Pro'));
+    links.push(warpLink(cfg.warp, 'Warp'));
+    links.push(warpLink(cfg.warp, 'Warp Pro'));
   }
   return links;
 }
@@ -164,9 +167,9 @@ export function generateRescueLinks(cfg, host) {
   const base = { protocol: 'vless', transport: 'ws', tls: true, sni: host, hostHeader: host, path: transportPath(cfg, 'vless', 'ws'), serviceName: GRPC_SERVICE };
   const fronted = orderedCleanIPEntries(cfg).filter((e) => (e.port || 443) === 443).slice(0, 2);
   if (!fronted.length) {
-    return [descriptorToLink({ ...base, name: '🪼 bve · Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
+    return [descriptorToLink({ ...base, name: 'Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
   }
-  return fronted.map((e, i) => descriptorToLink({ ...base, name: `🪼 bve · Rescue ${i + 1} · ${e.address}`, address: e.address, port: 443 }, cfg, 'plain'));
+  return fronted.map((e, i) => descriptorToLink({ ...base, name: `Rescue ${i + 1} · ${e.address}`, address: e.address, port: 443 }, cfg, 'plain'));
 }
 
 // ---- Xray JSON ----
@@ -276,13 +279,13 @@ export function generateClash(cfg, host, variant = 'plain') {
     lines.push(`  - { ${parts.join(', ')} }`);
   }
   if (cfg.warp) {
-    names.push('🪼 bve · Warp');
+    names.push('Warp');
     const [wh, wp] = String(cfg.warp.endpoint).split(':');
-    lines.push(`  - { name: ${yamlStr('🪼 bve · Warp')}, type: wireguard, server: ${wh}, port: ${wp || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
+    lines.push(`  - { name: ${yamlStr('Warp')}, type: wireguard, server: ${wh}, port: ${wp || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
   }
   lines.push('proxy-groups:');
-  lines.push(`  - { name: bve, type: select, proxies: [${names.map(yamlStr).join(', ')}] }`);
-  lines.push('rules:', '  - MATCH,bve');
+  lines.push(`  - { name: main, type: select, proxies: [${names.map(yamlStr).join(', ')}] }`);
+  lines.push('rules:', '  - MATCH,main');
   return lines.join('\n') + '\n';
 }
 export { enc };

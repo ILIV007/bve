@@ -12,7 +12,7 @@
 // terminal console — the lines are the installer's own log calls, in
 // order, never simulated.
 import { PAGE } from './page.js';
-import { verifyToken, install } from './installer.js';
+import { verifyToken, install, resetAdminPassword } from './installer.js';
 import { PANEL_CODE_B64 } from './panel-bundle.js';
 import { VERSION } from '../src/config.js';
 
@@ -49,6 +49,12 @@ function installStream(token, accountId, data) {
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    // v1.4.0 (C): never serve the wizard over plain HTTP — redirect
+    // to the https equivalent (same fix as the panel). Gated to
+    // workers.dev / pages.dev so local dev keeps working.
+    if (url.protocol === 'http:' && (url.hostname.endsWith('.workers.dev') || url.hostname.endsWith('.pages.dev'))) {
+      return new Response(null, { status: 301, headers: { location: `https://${url.host}${url.pathname}${url.search}`, ...SECURITY_HEADERS } });
+    }
     if (request.method === 'GET' && url.pathname === '/') {
       return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
     }
@@ -62,11 +68,21 @@ export default {
     if (request.method === 'GET' && url.pathname === '/releases/panel.b64') {
       return new Response(PANEL_CODE_B64, { headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }
-    if (request.method === 'POST' && (url.pathname === '/api/verify' || url.pathname === '/api/install')) {
+    if (request.method === 'POST' && (url.pathname === '/api/verify' || url.pathname === '/api/install' || url.pathname === '/api/reset-password')) {
       let data;
       try { data = await request.json(); } catch { return json({ ok: false, error: 'invalid JSON body' }, 400); }
       const token = typeof data.token === 'string' ? data.token.trim() : '';
       if (!token || token.length < 10) return json({ ok: false, error: 'token required' });
+      if (url.pathname === '/api/reset-password') {
+        const accountId = typeof data.accountId === 'string' ? data.accountId.trim() : '';
+        if (!accountId) return json({ ok: false, error: 'account required' });
+        try {
+          const r = await resetAdminPassword(token, accountId);
+          return json({ ok: true, ...r });
+        } catch (e) {
+          return json({ ok: false, error: String((e && e.message) || e) });
+        }
+      }
       if (url.pathname === '/api/verify') {
         try {
           const accounts = await verifyToken(token);

@@ -14,10 +14,13 @@ export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <style>
 :root{--bg:#070d18;--card:#0d1930;--card2:#0a1428;--line:#1d2f4d;--line2:#2a4470;--txt:#e9f1fb;--mut:#93a7c4;--mut2:#5f7492;--acc:#35c4b5;--acc2:#2aa79a;--accink:#03211d;--sea:#a8dadc;--ok:#7ee2a8;--warn:#f5c169;--bad:#f28b7d;--term:#05090f}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;background:radial-gradient(900px 420px at 50% -140px,#0d2b33 0%,var(--bg) 60%);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;
+background:
+radial-gradient(900px 420px at 50% -140px,#0d2b33 0%,var(--bg) 60%),
+radial-gradient(700px 400px at 90% 110%,#0a1a2e 0%,transparent 60%)}
 .wrap{max-width:700px;margin:0 auto;padding:34px 16px 48px}
 header{display:flex;gap:15px;align-items:flex-start}
-.badge{width:54px;height:54px;flex:none;border-radius:16px;background:linear-gradient(145deg,#11403c,#0c1e3a);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 0 34px #35c4b526}
+.badge{width:56px;height:56px;flex:none;border-radius:17px;background:linear-gradient(145deg,#134741,#0c1e3a);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:31px;box-shadow:0 0 34px #35c4b526, inset 0 1px 0 #ffffff14}
 .logo{font-size:33px;font-weight:800;letter-spacing:.3px;line-height:1.05}
 .logo .dot{color:var(--acc)}
 .logo .wiz{font-size:19px;font-weight:600;color:var(--mut);letter-spacing:0}
@@ -31,7 +34,7 @@ header{display:flex;gap:15px;align-items:flex-start}
 .steps li.on i{border-color:var(--acc);color:var(--acc);box-shadow:0 0 0 3px #35c4b522}
 .steps li.done{color:var(--mut)}
 .steps li.done i{background:var(--acc);border-color:var(--acc);color:var(--accink)}
-.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:18px;padding:22px}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:inset 0 1px 0 #ffffff0a, 0 12px 32px #00000030}
 h2{font-size:16.5px;margin:0;text-wrap:balance}
 .tokhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .tokenlink{background:#35c4b514;border:1px solid #35c4b555;color:var(--acc);border-radius:9px;padding:8px 13px;font-size:13.5px;font-weight:700;text-decoration:none;transition:background-color .15s ease,transform .1s ease}
@@ -71,15 +74,17 @@ fieldset.targets legend{font-size:13px;color:var(--mut);font-weight:600;padding:
 .tdots i{width:10px;height:10px;border-radius:50%;background:#22385c;display:block}
 .tdots i:first-child{background:#3d5a85}
 .termtitle{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--mut2)}
-.termbody{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.7;padding:12px 14px;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word}
-.tl{display:flex;gap:9px}
+.prog{flex:1;height:3px;background:#101d33;border-radius:999px;overflow:hidden}
+.prog i{display:block;height:100%;width:0%;background:var(--acc);border-radius:999px;transition:width .3s ease}
+.termbody{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5;padding:10px 12px;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.tl{display:flex;gap:9px;padding:1px 0}
 .ts{color:var(--mut2);font-variant-numeric:tabular-nums;flex:none}
 .tm{flex:1;min-width:0}
 .tl.cmd .tm{color:var(--sea)}
 .tl.ok .tm{color:var(--ok)}
 .tl.warn .tm{color:var(--warn)}
 .tl.bad .tm{color:var(--bad)}
-.cursor{display:inline-block;width:8px;height:14px;background:var(--acc);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+.cursor{display:inline-block;width:7px;height:13px;background:var(--acc);vertical-align:-2px;margin-inline-start:4px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion: reduce){.cursor{animation:none}button,.tokenlink,.target{transition:none}}
 .result{margin-top:20px;border:1px solid #1d4d3a;background:#081a12;border-radius:12px;padding:16px}
@@ -106,13 +111,13 @@ fieldset.targets legend{font-size:13px;color:var(--mut);font-weight:600;padding:
 <div class="card">
 <div class="tokhead">
 <h2>Cloudflare API token</h2>
-<a class="tokenlink" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">Get a token ↗</a>
+<a class="tokenlink" id="tokenLink" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">Get a token — permissions pre-filled ↗</a>
 </div>
-<p class="hint">No token yet? Open the token page, pick <b>Create Token → “Edit Cloudflare Workers” template</b> — and for the Pages option, add <b>Account → Cloudflare Pages → Edit</b>. Create it, copy it, paste it here. Under a minute.</p>
+<p class="hint">Click the link — the permissions are already filled in (Workers Scripts · Edit, Workers KV Storage · Edit, Cloudflare Pages · Edit) and the token is named <b>bve-wizard</b>. Narrow <b>Account Resources</b> to your one account, <b>Continue to summary → Create Token</b>, copy the token — Cloudflare shows it only once — and paste it here.</p>
 <label for="token">API token</label>
 <input id="token" class="mono" type="password" placeholder="Paste your Cloudflare API token" autocomplete="off" spellcheck="false">
 <p class="field-err" id="tokenErr" hidden></p>
-<p class="privacy">🔒 Your token is used only inside this request to talk to api.cloudflare.com. It is never stored, never logged, and never sent anywhere else.</p>
+<p class="privacy">🔒 Your token is used to talk to api.cloudflare.com during this install — and saved <b>only inside your own panel's storage</b> (its KV) in your own Cloudflare account, so the panel can update itself later without asking for it again. It is never stored by the wizard, never sent anywhere else, and never logged.</p>
 <div class="row"><button id="verifyBtn">Verify token</button><span class="mut" id="verifyMsg"></span></div>
 
 <div id="accountBlock" hidden>
@@ -131,19 +136,42 @@ fieldset.targets legend{font-size:13px;color:var(--mut);font-weight:600;padding:
 </div>
 
 <div class="term" id="term" hidden>
-<div class="termbar"><span class="tdots"><i></i><i></i><i></i></span><span class="termtitle">bve — install log (live)</span></div>
+<div class="termbar"><span class="tdots"><i></i><i></i><i></i></span><span class="termtitle">bve — install log (live)</span><span class="prog"><i id="progBar"></i></span></div>
 <div class="termbody" id="termBody"></div>
 </div>
 
 <div id="result"></div>
 </div>
-<p class="foot">🪼 bve — personal panel · The wizard itself stores nothing: no tokens, no accounts, no logs.</p>
+<p class="foot">🪼 bve — personal panel · The wizard itself stores nothing: no tokens, no accounts, no logs. Your token is saved only in your own panel's KV, in your own account.</p>
 </div><script>
 const $ = (id) => document.getElementById(id);
 let verified = false;
 let cursorEl = null;
+let lastTm = null;
+let eventCount = 0;
+// v1.4.0 (D): ready-made token link — Cloudflare's API token template
+// URL, built exactly like BPB's wizard does (URLSearchParams over the
+// permission list). It pre-fills the 3 permissions bve needs (least
+// privilege — no DNS, no User Details, no Workers Routes, which BPB's
+// template over-grants) + the name; the user still confirms the account
+// scope and clicks Create Token — one-click creation is not possible,
+// and this is the maximum the dashboard allows.
+(function buildTokenLink() {
+  const permissions = [
+    { key: 'workers_scripts', type: 'edit' },
+    { key: 'workers_kv_storage', type: 'edit' },
+    { key: 'page', type: 'edit' },
+  ];
+  const url = new URL('https://dash.cloudflare.com/profile/api-tokens');
+  url.searchParams.set('permissionGroupKeys', JSON.stringify(permissions));
+  url.searchParams.set('accountId', '*');
+  url.searchParams.set('zoneId', 'all');
+  url.searchParams.set('name', 'bve-wizard');
+  $('tokenLink').href = url.toString();
+})();
 function stamp() { return new Date().toLocaleTimeString('en-GB'); }
 function showTerm() { $('term').hidden = false; }
+function setProgress(done) { const bar = $('progBar'); if (bar) bar.style.width = Math.min(100, done ? 100 : eventCount * 7) + '%'; }
 function tline(text, cls) {
   if (cursorEl) { cursorEl.remove(); cursorEl = null; }
   const row = document.createElement('div');
@@ -152,17 +180,17 @@ function tline(text, cls) {
   const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = text;
   row.appendChild(ts); row.appendChild(tm);
   $('termBody').appendChild(row);
+  lastTm = tm;
   $('termBody').scrollTop = $('termBody').scrollHeight;
 }
 function busy(on) {
+  // The waiting cursor rides INLINE at the end of the last line —
+  // never its own row (a lone cursor row read as a blank line after
+  // every event and made the console look padded/fake).
   if (cursorEl) { cursorEl.remove(); cursorEl = null; }
-  if (on) {
-    const row = document.createElement('div'); row.className = 'tl';
-    const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = stamp();
-    const tm = document.createElement('span'); tm.className = 'tm';
+  if (on && lastTm) {
     cursorEl = document.createElement('span'); cursorEl.className = 'cursor';
-    tm.appendChild(cursorEl); row.appendChild(ts); row.appendChild(tm);
-    $('termBody').appendChild(row);
+    lastTm.appendChild(cursorEl);
     $('termBody').scrollTop = $('termBody').scrollHeight;
   }
 }
@@ -227,6 +255,7 @@ function copyBtn(text) {
 function showResult(r, secs) {
   tline('✓ panel is live (' + secs + 's)', 'ok');
   tline('  ' + r.panelUrl, 'ok');
+  setProgress(true);
   const box = document.createElement('div');
   box.className = 'result';
   const h = document.createElement('h3'); h.textContent = r.updated ? '✓ Updated — your panel is live' : '✓ Installed — your panel is live';
@@ -250,6 +279,32 @@ function showResult(r, secs) {
     const note = document.createElement('p'); note.className = 'mut'; note.style.margin = '10px 0 0';
     note.textContent = 'Update complete — your settings and credentials are unchanged.';
     box.appendChild(note);
+    // v1.4.0 (B3): lost your panel password? Reset it right here —
+    // the new one is generated in your own KV and shown once.
+    const rr = document.createElement('div'); rr.className = 'row'; rr.style.marginTop = '12px';
+    const rb = document.createElement('button'); rb.className = 'ghost'; rb.textContent = 'Reset panel password';
+    const rm = document.createElement('span'); rm.className = 'mut';
+    rb.onclick = async () => {
+      rb.disabled = true; rm.textContent = 'resetting…';
+      try {
+        const res = await post('/api/reset-password', { token: $('token').value.trim(), accountId: $('account').value });
+        if (!res.ok) { rm.textContent = res.error || 'reset failed'; rb.disabled = false; return; }
+        const p = document.createElement('p'); p.style.margin = '12px 0 0'; p.style.fontSize = '14px';
+        p.appendChild(document.createTextNode('New password for '));
+        const u = document.createElement('code'); u.textContent = res.adminUser; p.appendChild(u);
+        p.appendChild(document.createTextNode(': '));
+        const pw = document.createElement('code'); pw.textContent = res.adminPassword; p.appendChild(pw);
+        p.appendChild(document.createTextNode(' ')); p.appendChild(copyBtn(res.adminPassword));
+        box.appendChild(p);
+        const note2 = document.createElement('p'); note2.className = 'mut'; note2.style.margin = '8px 0 0';
+        note2.textContent = 'Save this password now — it is shown only once.';
+        box.appendChild(note2);
+        rm.textContent = '✓ password reset';
+        rb.remove();
+      } catch (e) { rm.textContent = 'reset failed: ' + e.message; rb.disabled = false; }
+    };
+    rr.appendChild(rb); rr.appendChild(rm);
+    box.appendChild(rr);
   }
   $('result').innerHTML = '';
   $('result').appendChild(box);
@@ -264,7 +319,7 @@ $('installBtn').onclick = async () => {
   busy(true);
   const started = Date.now();
   try {
-    const res = await fetch('/api/install', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('token').value.trim(), accountId: $('account').value, target: t, adminUser: $('adminUser').value, adminPassword: $('adminPassword').value }) });
+    const res = await fetch('/api/install', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('token').value.trim(), accountId: $('account').value, accountName: $('account').selectedOptions[0] ? $('account').selectedOptions[0].textContent : '', target: t, adminUser: $('adminUser').value, adminPassword: $('adminPassword').value }) });
     if (!res.body || !res.body.getReader) {
       const text = await res.text();
       busy(false);
@@ -276,9 +331,9 @@ $('installBtn').onclick = async () => {
     let buf = '';
     let done = false;
     const handle = (ev) => {
-      if (ev.type === 'log') { busy(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
+      if (ev.type === 'log') { busy(false); eventCount++; setProgress(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
       else if (ev.type === 'result') { busy(false); showResult(ev, ((Date.now() - started) / 1000).toFixed(1)); done = true; }
-      else if (ev.type === 'error') { busy(false); tline('✗ ' + ev.error, 'bad'); done = true; }
+      else if (ev.type === 'error') { busy(false); setProgress(true); tline('✗ ' + ev.error, 'bad'); done = true; }
     };
     for (;;) {
       const chunk = await reader.read();

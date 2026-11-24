@@ -16,9 +16,12 @@
 // (Pages advanced mode — the same shape BPB uses, see CHANGELOG
 // v1.3.0 for the checkup notes).
 //
-// Token discipline: the token lives only in this request's memory. It is
-// sent ONLY to api.cloudflare.com, never stored (no KV, no logs, no
-// response echo) and never sent anywhere else.
+// Token discipline (v1.4.0, wolf's explicit decision, superseding the
+// v1.3 "never stored" stance): the visitor's token IS saved — into the
+// panel's own config in the USER'S OWN KV in their own account — so
+// in-panel manual + auto updates work without re-entering it. It is
+// sent ONLY to api.cloudflare.com, never logged, never echoed back,
+// and never sent anywhere else. The wizard page says this plainly.
 import { defaultConfig } from '../src/config.js';
 import { hashPassword } from '../src/auth.js';
 import { randomToken } from '../src/util.js';
@@ -97,6 +100,7 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
     }
   } catch { cfg = null; }
   let adminPassword = null;
+  let existed = false;
   if (!cfg) {
     cfg = defaultConfig();
     cfg.adminUser = (opts.adminUser || 'admin').trim() || 'admin';
@@ -104,9 +108,23 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
     const { salt, hash } = await hashPassword(adminPassword);
     cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
     log('Fresh install: generated panel credentials and protocol secrets.');
+  } else if (!cfg.installCompleted) {
+    existed = true;
+    // v1.4.0 — lost-password fix (wolf's real install, 2026-11-21): a
+    // config exists but the install never reached its success screen,
+    // so the generated password was lost. Regenerate it and SHOW it.
+    adminPassword = (opts.adminPassword || '').trim() || randomToken(14);
+    const { salt, hash } = await hashPassword(adminPassword);
+    cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+    log('Previous install never finished — regenerated the admin password; it will be shown on the success screen.');
   } else {
+    existed = true;
     log('Existing install found — updating the code, keeping all settings.');
   }
+  // v1.4.0 (B6, wolf's decision): save the visitor's token into the
+  // panel's own config in the USER'S KV, so in-panel updates work
+  // without re-entering it. Never logged or echoed.
+  cfg.updateToken = token;
   // Record how this panel is deployed (v1.3.0): the panel's in-panel
   // updater re-uploads itself and needs target + account (and the
   // Pages project name) — refreshed on every wizard run.
@@ -115,7 +133,7 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cfg),
   });
   if (!putRes.ok) throw new Error('KV config write failed: HTTP ' + putRes.status);
-  return { cfg, adminPassword };
+  return { cfg, adminPassword, existed };
 }
 
 async function putConfig(token, accountId, nsId, cfg) {
@@ -127,7 +145,49 @@ async function putConfig(token, accountId, nsId, cfg) {
 
 // ---- Worker target ----
 
-async function deployWorker(token, accountId, nsId, cfg, panelCode, log) {
+// v1.4.0 (B2): fresh accounts have no workers.dev subdomain — GET
+// /workers/subdomain then errors ("You do not have a workers.dev
+// subdomain") and the old installer died after seeding config. Now:
+// try the GET; if there is no subdomain yet, claim one via PUT
+// /workers/subdomain (Cloudflare's create-subdomain call) from
+// candidates derived from the account name, then re-read it.
+export function subdomainCandidates(accountName, accountId) {
+  const base = String(accountName || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  const out = [];
+  if (base && base.length >= 3) out.push(base);
+  if (base && base.length >= 3) out.push(`${base}-bve`);
+  out.push(`bve-${String(accountId || 'x').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-6) || 'panel'}`);
+  out.push(`bve-${randomToken(4).toLowerCase()}`);
+  return [...new Set(out)];
+}
+
+async function ensureSubdomain(token, accountId, accountName, log) {
+  try {
+    const sub = await cf(token, 'GET', `/accounts/${accountId}/workers/subdomain`);
+    if (sub && sub.subdomain) return sub.subdomain;
+  } catch (e) {
+    log('No workers.dev subdomain on this account yet — claiming one…');
+  }
+  for (const name of subdomainCandidates(accountName, accountId)) {
+    try {
+      const created = await cf(token, 'PUT', `/accounts/${accountId}/workers/subdomain`, { subdomain: name });
+      if (created && created.subdomain) {
+        log(`workers.dev subdomain claimed: ${created.subdomain}.workers.dev`);
+        return created.subdomain;
+      }
+    } catch (e) {
+      log(`Subdomain “${name}” unavailable (${e.message}) — trying another…`);
+    }
+  }
+  throw new Error('Could not claim a workers.dev subdomain for this account — create one in the Cloudflare dashboard (Workers & Pages → workers.dev) and re-run the wizard.');
+}
+
+async function deployWorker(token, accountId, nsId, cfg, panelCode, log, accountName) {
   const uploadScript = async () => {
     const metadata = {
       main_module: 'worker.js',
@@ -153,31 +213,51 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log) {
 
   // Weekly cron for the panel's opt-in auto-update (v1.3.0). Failure is
   // not fatal: manual updates in the panel keep working without it.
+  // v1.4.0 (B1): the body is a BARE ARRAY of {cron} — the old
+  // {schedules:[...]} wrapper made Cloudflare answer "Could not parse
+  // request body" and the cron was never set. Verify with a GET after.
   try {
-    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`, { schedules: [{ cron: '17 4 * * 1' }] });
-    log('Auto-update schedule set (weekly, Mondays 04:17 UTC — off until enabled in the panel).');
+    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`, [{ cron: '17 4 * * 1' }]);
+    const current = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`);
+    const crons = (current && current.schedules ? current.schedules : current || []).map((s) => s.cron);
+    if (crons.includes('17 4 * * 1')) log('Auto-update schedule set + verified (weekly, Mondays 04:17 UTC — off until enabled in the panel).');
+    else log('Auto-update schedule sent but not confirmed on re-read — manual updates still work.');
   } catch (e) {
     log('Could not set the auto-update schedule (' + e.message + ') — manual updates still work.');
   }
-  const sub = await cf(token, 'GET', `/accounts/${accountId}/workers/subdomain`);
-  const host = `${PANEL_SCRIPT}.${sub.subdomain}.workers.dev`;
+  const subdomain = await ensureSubdomain(token, accountId, accountName, log);
+  const host = `${PANEL_SCRIPT}.${subdomain}.workers.dev`;
   const panelUrl = `https://${host}/${cfg.securePath}/`;
 
   // Self-heal: on the Rev.5 host account, a script's FIRST upload twice
   // landed in a state where every route threw error 1101 (identical
   // bytes under a fresh script name served fine; delete + recreate
   // fixed it both times). Probe the panel login page (unauthenticated,
-  // no token involved); on a 5xx, recreate the script once.
+  // no token involved). v1.4.0 (B4): probe patiently first — a fresh
+  // upload can 500 briefly while it propagates — retry 3× before
+  // recreating, and re-probe with retries after the recreate too.
   const probe = async () => {
     try { const r = await fetch(panelUrl + 'login'); return r.status; } catch { return 0; }
   };
-  let probeStatus = await probe();
+  const probePatiently = async (label) => {
+    let status = 0;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      status = await probe();
+      if (status === 200 || status === 302) return status;
+      if (attempt < 3) {
+        log(`${label} probe ${attempt}: HTTP ${status} — waiting a moment before retrying…`);
+        await sleep(2000);
+      }
+    }
+    return status;
+  };
+  let probeStatus = await probePatiently('Panel');
   if (probeStatus >= 500 || probeStatus === 0) {
-    log('Panel probe failed (HTTP ' + probeStatus + ') — recreating the Worker script once…');
+    log('Panel probe failed (HTTP ' + probeStatus + ') after retries — recreating the Worker script once…');
     await cf(token, 'DELETE', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}`).catch(() => {});
     await uploadScript();
     await enableRoute();
-    probeStatus = await probe();
+    probeStatus = await probePatiently('Panel after recreate');
     log('Panel probe after recreate: HTTP ' + probeStatus + '.');
   }
   return { panelUrl, probeStatus };
@@ -286,19 +366,48 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
   const deploy = target === 'pages'
     ? { target, accountId, project: PAGES_PROJECT }
     : { target, accountId };
-  const { cfg, adminPassword } = await loadOrSeedConfig(token, accountId, nsId, opts || {}, log, deploy);
+  const { cfg, adminPassword, existed } = await loadOrSeedConfig(token, accountId, nsId, opts || {}, log, deploy);
   const deployed = target === 'pages'
     ? await deployPages(token, accountId, nsId, cfg, panelCode, log)
-    : await deployWorker(token, accountId, nsId, cfg, panelCode, log);
+    : await deployWorker(token, accountId, nsId, cfg, panelCode, log, opts && opts.accountName);
   if (target === 'pages') {
     log('Note: Pages has no cron triggers — auto-update stays manual in the panel (Update card).');
     // findOrCreateProject may have fallen back to a suffixed name;
     // keep the panel's recorded deploy target truthful.
     if (deployed.project && cfg.deploy.project !== deployed.project) {
       cfg.deploy.project = deployed.project;
-      await putConfig(token, accountId, nsId, cfg);
     }
   }
+  // v1.4.0 (B3): mark the install complete ONLY now, at the very end —
+  // a config without this flag means a previous run died mid-install.
+  if (!cfg.installCompleted) {
+    cfg.installCompleted = true;
+    await putConfig(token, accountId, nsId, cfg);
+  }
   log('Done.');
-  return { ...deployed, adminUser: cfg.adminUser, adminPassword, updated: !adminPassword, target };
+  return { ...deployed, adminUser: cfg.adminUser, adminPassword, updated: existed, target };
+}
+
+// v1.4.0 (B3) — "reset panel password" action on the wizard success
+// screen: regenerates the admin password in the panel's own KV and
+// returns the new plaintext once, for update installs that lost it.
+export async function resetAdminPassword(token, accountId, log = () => {}) {
+  await assertToken(token);
+  const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
+  const ns = (namespaces || []).find((n) => n.title === KV_TITLE);
+  if (!ns) throw new Error('No BVE_STORE KV namespace on this account — run the install first.');
+  let cfg = null;
+  try {
+    const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${ns.id}/values/config`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (res.ok) cfg = JSON.parse(await res.text());
+  } catch { cfg = null; }
+  if (!cfg || !cfg.securePath) throw new Error('No panel config found in BVE_STORE — run the install first.');
+  const adminPassword = randomToken(14);
+  const { salt, hash } = await hashPassword(adminPassword);
+  cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+  await putConfig(token, accountId, ns.id, cfg);
+  log('Admin password reset — the new password is shown once below.');
+  return { adminUser: cfg.adminUser, adminPassword };
 }
