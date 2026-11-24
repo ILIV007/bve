@@ -26,6 +26,9 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
+  // v1.4.0 (C): HSTS for the panel host (no includeSubDomains — the
+  // workers.dev parent is shared). The redirect below is the real fix.
+  'strict-transport-security': 'max-age=31536000',
   'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 function html(body, status = 200) { return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } }); }
@@ -187,6 +190,8 @@ async function handleApi(request, cfg, env, rest) {
     if (body.portsPlain !== undefined) cfg.portsPlain = portSel(body.portsPlain, [80, 8080]);
     if (typeof body.updateToken === 'string' && body.updateToken.trim()) cfg.updateToken = body.updateToken.trim();
     if (body.clearUpdateToken === true) cfg.updateToken = '';
+    // v1.4.0 (A6): UI language, persisted in the panel config.
+    if (typeof body.lang === 'string' && ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr'].includes(body.lang)) cfg.lang = body.lang;
     if (typeof body.autoUpdate === 'boolean') cfg.autoUpdate = body.autoUpdate;
     if (body.subCount !== undefined) { const v = validSubCount(body.subCount); if (v !== null) cfg.subCount = v; }
     await saveConfig(env, cfg);
@@ -293,6 +298,14 @@ async function handleApi(request, cfg, env, rest) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // v1.4.0 (C): force HTTPS. An http:// request used to fall through
+    // to the login handler, whose relative 302 kept the browser on
+    // plain HTTP ("Not Secure"). Redirect to the https equivalent first.
+    // Gated to workers.dev / pages.dev hosts so local dev and Miniflare
+    // tests (plain http://localhost) keep working.
+    if (url.protocol === 'http:' && (url.hostname.endsWith('.workers.dev') || url.hostname.endsWith('.pages.dev'))) {
+      return new Response(null, { status: 301, headers: { location: `https://${url.host}${url.pathname}${url.search}`, ...SECURITY_HEADERS } });
+    }
     const host = url.hostname;
     let cfg;
     try { cfg = await loadConfig(env); } catch { return new Response('bve: storage unavailable', { status: 500 }); }
@@ -334,9 +347,10 @@ export default {
     if (rest[0] === 'sub' || rest[0] === 'rescue') {
       const variant = rest[0] === 'rescue' ? 'rescue' : (VARIANTS.includes(rest[1]) ? rest[1] : 'plain');
       const format = rest[0] === 'rescue' ? 'links' : (rest[2] || 'links');
-      // profile-title uses the base64: convention so the 🪼 title survives
-      // HTTP header encoding (raw non-Latin1 values are rejected by fetch).
-      const headers = { 'content-type': 'text/plain; charset=utf-8', 'profile-title': 'base64:' + b64encodeText('🪼 bve'), 'subscription-userinfo': 'upload=0; download=0; total=0; expire=0', 'cache-control': 'no-store' };
+      // v1.4.0 (I): no fingerprint headers on subscription responses.
+      // The old profile-title (branded) + subscription-userinfo headers
+      // identified the panel to any scanner; they serve no function.
+      const headers = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
       if (variant === 'rescue') return new Response(b64encodeText(generateRescueLinks(cfg, host).join('\n')), { headers });
       if (format === 'xray') return json(generateXray(cfg, host, variant));
       if (format === 'singbox') return json(generateSingbox(cfg, host, variant));

@@ -1,60 +1,121 @@
-// bve — panel UI (server-rendered shell + small client JS). English by
-// default with a Persian (RTL) toggle.
-// v1.2.0 redesign: dashboard stat cards + tabbed sections, informed by
-// the BPB panel (grouped sections, status/info area, QR modal) and the
-// edgetunnel admin (dashboard overview cards, tidy grouping) — structure
-// and ideas only, clean-room implementation.
+// bve — panel UI (server-rendered shell + small client JS).
+// v1.4.0 redesign: deeper deep-sea craft (layered glow, glassy cards,
+// accordion subscriptions, raw-subscription card, Clients tab, channel
+// footer), 9 languages from src/i18n.js (server-rendered, persisted
+// in cfg.lang; fa/ar RTL), short-code language switcher.
+// Clean-room implementation; structure ideas only from BPB/edgetunnel.
 // Agent: Rick
 import { buildDescriptors, servedDescriptors } from './sub/engine.js';
 import { PORT_LADDER_TLS, subCountOptions, validSubCount, SUB_COUNT_DEFAULT } from './config.js';
+import { STRINGS, LANGS, validLang, isRtl } from './i18n.js';
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+// Recommended clients (A3) — official repos / App Store listings only,
+// verified 2026-11-24 (see CHANGELOG v1.4.0). Nekoray and NekoBox are
+// ARCHIVED and deliberately absent (their successor is Throne);
+// Streisand, FoXray and Shadowrocket have no public repo, so they link
+// to the App Store. `store` picks the link label (GitHub / App Store).
+const CLIENTS = [
+  { platform: 'Android', items: [
+    { name: 'v2rayNG', note: 'The standard Android client — VLESS / Trojan / VMess', url: 'https://github.com/2dust/v2rayNG', store: 'github' },
+    { name: 'Hiddify', note: 'Multi-protocol, beginner-friendly, 30 languages incl. Persian', url: 'https://github.com/hiddify/hiddify-app', store: 'github' },
+    { name: 'Karing', note: 'Flutter client for Clash / sing-box / V2Ray subscriptions', url: 'https://github.com/KaringX/karing', store: 'github' },
+    { name: 'Throne for Android', note: 'Successor to NekoBox — sing-box core, same backup format as Throne', url: 'https://github.com/throneproj/ThroneForAndroid', store: 'github' },
+    { name: 'SFA', note: 'Official sing-box client for Android — experimental, for power users', url: 'https://github.com/SagerNet/sing-box-for-android', store: 'github' },
+  ] },
+  { platform: 'iOS', items: [
+    { name: 'Hiddify', note: 'Same Hiddify app as Android — one setup, every device', url: 'https://github.com/hiddify/hiddify-app', store: 'github' },
+    { name: 'Karing', note: 'Flutter client for Clash / sing-box / V2Ray subscriptions', url: 'https://github.com/KaringX/karing', store: 'github' },
+    { name: 'Streisand', note: 'Open-source iOS client — VLESS / Trojan / VMess (free)', url: 'https://apps.apple.com/app/streisand/id6450534064', store: 'appstore' },
+    { name: 'FoXray', note: 'iOS client with Xray core and subscription support (free)', url: 'https://apps.apple.com/app/foxray/id6448898396', store: 'appstore' },
+    { name: 'Shadowrocket', note: 'Classic iOS client — paid, closed source, verify the seller on the store page', url: 'https://apps.apple.com/app/shadowrocket/id932747118', store: 'appstore' },
+    { name: 'SFI', note: 'Official sing-box client for iOS — experimental, for power users', url: 'https://github.com/SagerNet/sing-box-for-apple', store: 'github' },
+  ] },
+  { platform: 'Windows', items: [
+    { name: 'v2rayN', note: 'The standard Windows client — VLESS / Trojan / VMess', url: 'https://github.com/2dust/v2rayN', store: 'github' },
+    { name: 'Clash Verge Rev', note: 'Modern Clash Meta client with profiles and rules', url: 'https://github.com/clash-verge-rev/clash-verge-rev', store: 'github' },
+    { name: 'FlClash', note: 'Multi-platform Clash client (Flutter + Mihomo core)', url: 'https://github.com/chen08209/FlClash', store: 'github' },
+    { name: 'Hiddify', note: 'Same Hiddify app — Windows build included', url: 'https://github.com/hiddify/hiddify-app', store: 'github' },
+    { name: 'Karing', note: 'Flutter client for Clash / sing-box / V2Ray subscriptions', url: 'https://github.com/KaringX/karing', store: 'github' },
+    { name: 'Throne', note: 'Successor to Nekoray — sing-box core, same Qt UI lineage', url: 'https://github.com/throneproj/Throne', store: 'github' },
+    { name: 'SFW', note: 'Official sing-box client for Windows — in the core sing-box Releases', url: 'https://github.com/SagerNet/sing-box/releases', store: 'github' },
+  ] },
+  { platform: 'macOS', items: [
+    { name: 'v2rayN', note: 'Also on macOS — the standard desktop client', url: 'https://github.com/2dust/v2rayN', store: 'github' },
+    { name: 'Clash Verge Rev', note: 'Modern Clash Meta client, macOS build included', url: 'https://github.com/clash-verge-rev/clash-verge-rev', store: 'github' },
+    { name: 'Hiddify', note: 'Same Hiddify app — macOS build included', url: 'https://github.com/hiddify/hiddify-app', store: 'github' },
+    { name: 'Throne', note: 'Successor to Nekoray — macOS build is unsigned (run xattr -d com.apple.quarantine)', url: 'https://github.com/throneproj/Throne', store: 'github' },
+    { name: 'Streisand', note: 'Also on macOS — free, App Store', url: 'https://apps.apple.com/app/streisand/id6450534064', store: 'appstore' },
+    { name: 'FoXray', note: 'Also on macOS — free, App Store', url: 'https://apps.apple.com/app/foxray/id6448898396', store: 'appstore' },
+    { name: 'SFM', note: 'Official sing-box client for macOS — standalone build from GitHub Releases', url: 'https://github.com/SagerNet/sing-box-for-apple', store: 'github' },
+  ] },
+  { platform: 'Linux', items: [
+    { name: 'v2rayN', note: 'Also on Linux — the standard desktop client', url: 'https://github.com/2dust/v2rayN', store: 'github' },
+    { name: 'Clash Verge Rev', note: 'Modern Clash Meta client, Linux builds included', url: 'https://github.com/clash-verge-rev/clash-verge-rev', store: 'github' },
+    { name: 'FlClash', note: 'Multi-platform Clash client (Flutter + Mihomo core)', url: 'https://github.com/chen08209/FlClash', store: 'github' },
+    { name: 'Hiddify', note: 'Same Hiddify app — Linux builds included', url: 'https://github.com/hiddify/hiddify-app', store: 'github' },
+    { name: 'Throne', note: 'Successor to Nekoray — sing-box core', url: 'https://github.com/throneproj/Throne', store: 'github' },
+    { name: 'SFL', note: 'Official sing-box client for Linux — in the core sing-box Releases', url: 'https://github.com/SagerNet/sing-box/releases', store: 'github' },
+  ] },
+];
+
 const CSS = `
-:root{--bg:#070d18;--bg2:#0a1428;--card:#0d1930;--card2:#0a1428;--line:#1d2f4d;--line2:#2a4470;--txt:#e9f1fb;--mut:#93a7c4;--mut2:#5f7492;--acc:#35c4b5;--acc2:#2aa79a;--accink:#03211d;--sea:#a8dadc;--ok:#7ee2a8;--warn:#f5c169;--bad:#f28b7d;--radius:14px}
+:root{--bg:#060b16;--bg2:#0a1428;--card:#0d1930;--card2:#0a1428;--line:#1d2f4d;--line2:#2a4470;--txt:#e9f1fb;--mut:#93a7c4;--mut2:#5f7492;--acc:#35c4b5;--acc2:#2aa79a;--accink:#03211d;--sea:#a8dadc;--ok:#7ee2a8;--warn:#f5c169;--bad:#f28b7d;--radius:16px}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;background:radial-gradient(1200px 500px at 50% -120px,#0e2f33 0%,var(--bg) 55%);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased}
-.wrap{max-width:1020px;margin:0 auto;padding:22px 16px 56px}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 20px}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;
+background:
+radial-gradient(1000px 480px at 18% -160px,#0f3d3a66 0%,transparent 60%),
+radial-gradient(900px 520px at 88% -120px,#12294f66 0%,transparent 60%),
+radial-gradient(1200px 600px at 50% 115%,#0a1a2e 0%,var(--bg) 70%)}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 56px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:2px 0 20px;padding-bottom:16px;border-bottom:1px solid #16283f}
 header.top .row code{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
-.brand{display:flex;align-items:center;gap:12px}
-.badge{width:46px;height:46px;border-radius:13px;background:linear-gradient(145deg,#11403c,#0d1c38);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:26px}
-.logo{font-size:27px;font-weight:800;letter-spacing:.4px;line-height:1}
+.brand{display:flex;align-items:center;gap:13px}
+.badge{width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#134741,#0d1c38);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:27px;box-shadow:0 0 28px #35c4b52e, inset 0 1px 0 #ffffff14}
+.logo{font-size:28px;font-weight:800;letter-spacing:.4px;line-height:1}
 .logo span{color:var(--acc)}
-.tagline{font-size:12px;color:var(--mut);margin-top:3px}
+.tagline{font-size:12.5px;color:var(--mut);margin-top:3px}
 .pill{display:inline-block;font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 8px;margin-inline-start:8px;vertical-align:middle}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{background:var(--acc);color:var(--accink);border:0;border-radius:9px;padding:9px 15px;font-size:14px;cursor:pointer;font-weight:600;transition:background-color .15s ease,transform .1s ease}
+button{background:var(--acc);color:var(--accink);border:0;border-radius:10px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:600;transition:background-color .15s ease,transform .1s ease,box-shadow .15s ease;box-shadow:0 2px 10px #00000040}
 button:hover{background:var(--acc2)}
-button:active{transform:scale(.96)}
+button:active{transform:scale(.97)}
 :focus-visible{outline:2px solid var(--sea);outline-offset:2px}
-button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500;box-shadow:none}
 button.ghost:hover{border-color:var(--line2);background:#ffffff08}
-button.danger{background:transparent;border:1px solid #5b2b2b;color:var(--bad);font-weight:500}
+button.danger{background:transparent;border:1px solid #5b2b2b;color:var(--bad);font-weight:500;box-shadow:none}
 button.sm{padding:6px 11px;font-size:13px}
+.langswitch{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.langswitch button{background:transparent;border:0;color:var(--mut);font-size:12px;font-weight:700;padding:6px 9px;border-radius:0;box-shadow:none;letter-spacing:.3px}
+.langswitch button:hover{background:#ffffff08;color:var(--txt)}
+.langswitch button.on{background:var(--acc);color:var(--accink)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 18px}
 @media(max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:460px){.stats{grid-template-columns:1fr}}
-.stat{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
-.stat .k{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.7px;margin-bottom:7px}
-.stat .v{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
-.stat .s{font-size:12.5px;color:var(--mut);margin-top:5px;word-break:break-all}
+.stat{background:linear-gradient(180deg,#0f1d38,var(--card2));border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:inset 0 1px 0 #ffffff0a, 0 8px 24px #0000002e;position:relative;overflow:hidden}
+.stat::before{content:'';position:absolute;inset:0 0 auto 0;height:2px;background:linear-gradient(90deg,transparent,#35c4b566,transparent)}
+.stat .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px}
+.stat .v{font-size:19px;font-weight:700;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--mut);margin-top:6px;line-height:1.55;word-break:break-all}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px #22c55e22;flex:none}
 .dot.off{background:var(--warn);box-shadow:0 0 0 4px #f59e0b22}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:2px 0 18px}
-.tab{background:transparent;border:0;color:var(--mut);font-size:14.5px;font-weight:600;padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;border-radius:0}
-.tab:hover{color:var(--txt);background:transparent}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:2px 0 18px}
+.tab{background:transparent;border:0;color:var(--mut);font-size:14.5px;font-weight:600;padding:11px 15px;cursor:pointer;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;box-shadow:none}
+.tab:hover{color:var(--txt);background:#ffffff06}
 .tab.on{color:var(--txt);border-bottom-color:var(--acc)}
-.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:12px 0}
-.card.accent{border-color:#3d2f10;background:linear-gradient(180deg,#191407,var(--card2))}
-h2{font-size:13px;margin:0 0 12px;color:var(--mut);text-transform:uppercase;letter-spacing:.7px}
-h3{font-size:15px;margin:0;text-wrap:balance}
+.card{background:linear-gradient(180deg,#0e1a33,var(--card2));border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:12px 0;box-shadow:inset 0 1px 0 #ffffff0a, 0 8px 24px #00000026}
+.card.accent{border-color:#3d2f10;background:linear-gradient(180deg,#1a1508,var(--card2))}
+.card.raw{border-color:#1d5a52;background:linear-gradient(180deg,#0c2422,var(--card2))}
+.card.raw .rawpill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--accink);background:var(--acc);border-radius:6px;padding:3px 8px;margin-inline-end:8px}
+h2{font-size:12.5px;margin:0 0 12px;color:var(--mut);text-transform:uppercase;letter-spacing:.8px}
+h3{font-size:15.5px;margin:0;text-wrap:balance}
 .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;margin:0 6px 6px 0;cursor:pointer;color:var(--txt)}
 .chip input{width:auto;margin:0;accent-color:var(--acc)}
 .num{width:90px;display:inline-block}
 .grouphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .groupnote{font-size:12.5px;color:var(--mut)}
-.sub{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:center}
+.sub{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px dashed #1a2c48;align-items:center}
 .sub:last-child{border-bottom:0}
 .sub .fmt{font-size:14px;font-weight:600}
 .sub code{display:block;margin-top:3px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -65,7 +126,7 @@ textarea{min-height:150px;font-family:ui-monospace,monospace;font-size:13px;line
 label{font-size:13px;color:var(--mut);display:block;margin:12px 0 5px}
 label:first-child{margin-top:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
-.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}
+.mut{color:var(--mut);font-size:13px;line-height:1.6}.ok{color:var(--ok)}
 .center{max-width:410px;margin:11vh auto;padding:0 16px}
 .err{color:var(--bad);font-size:14px;min-height:18px}
 pre.out{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:10px;display:none}
@@ -74,55 +135,52 @@ pre.out{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(
 .modal .box{background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center}
 .modal img{width:250px;height:250px;background:#fff;border-radius:10px}
 .modal code{display:block;margin-top:10px}
-footer{text-align:center;color:var(--mut2);font-size:12.5px;margin-top:26px}
+details.acc{margin:12px 0}
+details.acc summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 18px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,#0e1a33,var(--card2));transition:border-color .15s ease}
+details.acc summary::-webkit-details-marker{display:none}
+details.acc summary:hover{border-color:var(--line2)}
+details.acc[open ] summary{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
+details.acc summary .chev{margin-inline-start:auto;color:var(--mut);transition:transform .18s ease;font-size:13px}
+details.acc[open ] summary .chev{transform:rotate(90deg);color:var(--acc)}
+details.acc .accbody{border:1px solid var(--line);border-top:0;border-radius:0 0 var(--radius) var(--radius);padding:4px 18px 10px;background:linear-gradient(180deg,var(--card2),var(--card2))}
+details.acc.accent summary{border-color:#3d2f10;background:linear-gradient(180deg,#1a1508,var(--card2))}
+details.acc.accent .accbody{border-color:#3d2f10}
+.clientrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px dashed #1a2c48;align-items:center}
+.clientrow:last-child{border-bottom:0}
+.clientrow .nm{font-size:14.5px;font-weight:700}
+.clientrow .nt{font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.5}
+.clientrow a.gh{flex:none;color:var(--sea);font-size:13px;font-weight:600;text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:7px 12px;white-space:nowrap}
+.clientrow a.gh:hover{border-color:var(--acc);color:var(--acc)}
+footer{text-align:center;color:var(--mut2);font-size:12.5px;line-height:1.8;margin-top:28px}
+footer a.chan{display:inline-flex;align-items:center;gap:6px;color:var(--sea);font-weight:700;text-decoration:none;border:1px solid var(--line2);border-radius:999px;padding:5px 13px;font-size:13px;background:#35c4b50d}
+footer a.chan:hover{border-color:var(--acc)}
 [dir=rtl] label,[dir=rtl] h2,[dir=rtl] .stat .k{text-align:right}
 [dir=rtl] .sub code{direction:ltr;text-align:left}
+[dir=rtl] details.acc summary .chev{transform:scaleX(-1)}
+[dir=rtl] details.acc[open ] summary .chev{transform:scaleX(-1) rotate(90deg)}
 `;
 
-const I18N = {
-  en: {
-    tagline: 'Personal Cloudflare panel', online: 'Online', status: 'Panel status', configs: 'Configurations', cleanips: 'Clean IPs', warpstat: 'Warp',
-    subs: 'Subscriptions', cleanip: 'Clean IP', warp: 'Warp', settings: 'Settings',
-    plain: 'Plain', enhanced: 'Enhanced', ech: 'ECH', rescue: 'Rescue',
-    plainNote: 'Default — fronted :443 first (ADSL-proven order)', enhancedNote: 'Double-fragment preset + fp=unsafe', echNote: 'ECH variant (cloudflare-ech.com)', rescueNote: 'GuestHole — 1–2 fronted :443 lifelines',
-    copy: 'Copy', copied: 'Copied', qr: 'QR', close: 'Close',
-    cleanipTitle: 'Clean IP list — ADD.txt model', cleanipNote: 'One entry per line: IP:port#remark. Entries on port 443 lead every subscription (address-only fronting; SNI/Host stay the panel domain). The first entries feed the rescue subscription.',
-    proxyip: 'ProxyIP (rescue dial, host or host:port)', nat64: 'NAT64 rescue', ssmethod: 'Shadowsocks method', save: 'Save',
-    genwarp: 'Generate Warp', warppro: 'Warp Pro config (Amnezia)', warpconf: 'WireGuard .conf', configured: 'Configured', notconfigured: 'Not configured',
-    password: 'Change admin password', current: 'Current password', next: 'New password', change: 'Change',
-    rotate: 'Regenerate credentials', conn: 'Connection', account: 'Account', logout: 'Logout', lang: 'فارسی',
-    subnote: 'Share links update automatically when settings change.', entries: 'entries',
-  },
-  fa: {
-    tagline: 'پنل شخصی کلادفلر', online: 'آنلاین', status: 'وضعیت پنل', configs: 'کانفیگ‌ها', cleanips: 'آی‌پی‌های تمیز', warpstat: 'وارپ',
-    subs: 'اشتراک‌ها', cleanip: 'آی‌پی تمیز', warp: 'وارپ', settings: 'تنظیمات',
-    plain: 'ساده', enhanced: 'پیشرفته', ech: 'ECH', rescue: 'نجات',
-    plainNote: 'پیش‌فرض — اول فرانت‌شده‌های ۴۴۳ (ترتیب اثبات‌شده روی ADSL)', enhancedNote: 'پریست دابل‌فرگمنت + fp=unsafe', echNote: 'واریانت ECH ‏(cloudflare-ech.com)', rescueNote: 'GuestHole — یک-دو راه نجات فرانت‌شده روی ۴۴۳',
-    copy: 'کپی', copied: 'کپی شد', qr: 'QR', close: 'بستن',
-    cleanipTitle: 'لیست آی‌پی تمیز — مدل ADD.txt', cleanipNote: 'هر خط یک ورودی: IP:port#توضیح. ورودی‌های پورت ۴۴۳ اول همه‌ی اشتراک‌ها میان (فرانتینگ فقط با تعویض آدرس؛ SNI/Host دامنه‌ی پنل می‌مونه). اولین ورودی‌ها اشتراک نجات رو می‌سازن.',
-    proxyip: 'پروکسی‌آی‌پی (شماره‌گیری نجات)', nat64: 'نجات NAT64', ssmethod: 'متد شدوساکس', save: 'ذخیره',
-    genwarp: 'ساخت وارپ', warppro: 'کانفیگ وارپ پرو (آمنزیا)', warpconf: 'فایل WireGuard', configured: 'پیکربندی شده', notconfigured: 'پیکربندی نشده',
-    password: 'تغییر رمز مدیر', current: 'رمز فعلی', next: 'رمز جدید', change: 'تغییر',
-    rotate: 'بازسازی اعتبارنامه‌ها', conn: 'اتصال', account: 'حساب', logout: 'خروج', lang: 'English',
-    subnote: 'لینک‌های اشتراک با تغییر تنظیمات خودکار به‌روز می‌شوند.', entries: 'ورودی',
-  },
-};
-
 export function loginPage(cfg, error = '') {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🪼 bve — login</title><style>${CSS}</style></head><body>
-<div class="center"><div class="brand" style="margin-bottom:14px"><div class="badge">🪼</div>
-<div><div class="logo">bve<span>.</span></div><div class="tagline">Personal Cloudflare panel</div></div></div>
-<div class="card"><h2>Login</h2>
+  const lang = validLang(cfg && cfg.lang);
+  const S = STRINGS[lang];
+  // v1.4.0 (I): the login page is unauthenticated and public, so it
+  // carries no brand, no panel name, no tagline — just a sign-in form.
+  // The 🪼 bve identity lives only behind auth (panel page).
+  return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(S.signin)}</title><style>${CSS}</style></head><body>
+<div class="center">
+<div class="card"><h2>${esc(S.signin)}</h2>
 <form method="post" action="">
-<label>Username</label><input name="username" autocomplete="username" required autofocus>
-<label>Password</label><input name="password" type="password" autocomplete="current-password" required>
+<label>${esc(S.username)}</label><input name="username" autocomplete="username" required autofocus>
+<label>${esc(S.passwordLabel)}</label><input name="password" type="password" autocomplete="current-password" required>
 <div class="err">${esc(error)}</div>
-<button style="width:100%">Sign in</button></form></div>
-<p class="mut">Personal panel — authorised use only.</p></div></body></html>`;
+<button style="width:100%">${esc(S.signin)}</button></form></div>
+<p class="mut">${esc(S.loginNote)}</p></div></body></html>`;
 }
 
 export function panelPage(cfg, host) {
+  const lang = validLang(cfg.lang);
+  const S = STRINGS[lang];
   const sp = cfg.securePath;
   const origin = `https://${host}`;
   const subUrl = (v, f) => `${origin}/${sp}/sub/${v}${f ? '/' + f : ''}`;
@@ -142,145 +200,169 @@ export function panelPage(cfg, host) {
     ['ech', 'ECH', 'echNote'],
   ];
   const formats = [['', 'Base64 links'], ['xray', 'Xray JSON'], ['singbox', 'sing-box'], ['clash', 'Clash']];
+  const rowsFor = (v, vLabel) => formats.map(([f, fLabel]) => {
+    const url = subUrl(v, f);
+    return `<div class="sub"><div style="min-width:0"><div class="fmt">${vLabel} — ${fLabel}</div><code title="${esc(url)}">${esc(url)}</code></div>
+<div class="row" style="flex:none"><button class="ghost sm" data-qr="${esc(qrUrl(v, f))}" data-qrlabel="${esc(vLabel + ' — ' + fLabel)}" data-qrurl="${esc(url)}" data-i18n="qr">QR</button><button class="ghost sm" data-copy="${esc(url)}" data-i18n="copy">Copy</button></div></div>`;
+  }).join('');
   let subGroups = '';
   for (const [v, vLabel, noteKey] of groups) {
-    let rows = '';
-    for (const [f, fLabel] of formats) {
-      const url = subUrl(v, f);
-      rows += `<div class="sub"><div style="min-width:0"><div class="fmt">${vLabel} — ${fLabel}</div><code title="${esc(url)}">${esc(url)}</code></div>
-<div class="row" style="flex:none"><button class="ghost sm" data-qr="${esc(qrUrl(v, f))}" data-qrlabel="${esc(vLabel + ' — ' + fLabel)}" data-qrurl="${esc(url)}" data-i18n="qr">QR</button><button class="ghost sm" data-copy="${esc(url)}" data-i18n="copy">Copy</button></div></div>`;
-    }
-    subGroups += `<div class="card"><div class="grouphead"><h3>${vLabel}</h3><span class="groupnote" data-i18n="${noteKey}"></span></div>${rows}</div>`;
+    const open = v === 'plain' ? ' open' : '';
+    subGroups += `<details class="acc"${open}><summary><h3>${vLabel}</h3><span class="groupnote" data-i18n="${noteKey}">${esc(S[noteKey])}</span><span class="chev">▸</span></summary><div class="accbody">${rowsFor(v, vLabel)}</div></details>`;
   }
   const rescueUrl = `${origin}/${sp}/rescue`;
-  subGroups += `<div class="card accent"><div class="grouphead"><h3>🛟 <span data-i18n="rescue">Rescue</span></h3><span class="groupnote" data-i18n="rescueNote"></span></div>
-<div class="sub"><div style="min-width:0"><div class="fmt">Rescue — Base64 links</div><code title="${esc(rescueUrl)}">${esc(rescueUrl)}</code></div>
-<div class="row" style="flex:none"><button class="ghost sm" data-qr="/${sp}/qr/rescue" data-qrlabel="Rescue" data-qrurl="${esc(rescueUrl)}" data-i18n="qr">QR</button><button class="ghost sm" data-copy="${esc(rescueUrl)}" data-i18n="copy">Copy</button></div></div></div>`;
+  subGroups += `<details class="acc accent" open><summary><h3>🛟 <span data-i18n="rescue">${esc(S.rescue)}</span></h3><span class="groupnote" data-i18n="rescueNote">${esc(S.rescueNote)}</span><span class="chev">▸</span></summary><div class="accbody">
+<div class="sub"><div style="min-width:0"><div class="fmt">${esc(S.rescue)} — Base64 links</div><code title="${esc(rescueUrl)}">${esc(rescueUrl)}</code></div>
+<div class="row" style="flex:none"><button class="ghost sm" data-qr="/${sp}/qr/rescue" data-qrlabel="${esc(S.rescue)}" data-qrurl="${esc(rescueUrl)}" data-i18n="qr">QR</button><button class="ghost sm" data-copy="${esc(rescueUrl)}" data-i18n="copy">Copy</button></div></div></div></details>`;
+  const rawUrl = subUrl('plain', '');
+  const rawCard = `<div class="card raw"><div class="grouphead"><h3><span class="rawpill">RAW</span><span data-i18n="rawsub">${esc(S.rawsub)}</span></h3></div>
+<p class="mut" style="margin:0 0 10px" data-i18n="rawsubNote">${esc(S.rawsubNote)}</p>
+<div class="sub" style="border-bottom:0;padding:0"><div style="min-width:0"><code title="${esc(rawUrl)}">${esc(rawUrl)}</code></div>
+<div class="row" style="flex:none"><button class="ghost sm" data-qr="${esc(qrUrl('plain', ''))}" data-qrlabel="${esc(S.rawsub)}" data-qrurl="${esc(rawUrl)}" data-i18n="qr">QR</button><button class="ghost sm" data-copy="${esc(rawUrl)}" data-i18n="copy">Copy</button></div></div></div>`;
+
+  let clientsHtml = '';
+  for (const g of CLIENTS) {
+    const rows = g.items.map((c) => `<div class="clientrow"><div style="min-width:0"><div class="nm">${esc(c.name)}</div><div class="nt">${esc(c.note)}</div></div><a class="gh" href="${esc(c.url)}" target="_blank" rel="noopener">${c.store === 'appstore' ? 'App Store ↗' : 'GitHub ↗'}</a></div>`).join('');
+    clientsHtml += `<div class="card"><h2>${esc(g.platform)}</h2>${rows}</div>`;
+  }
 
   const cleanText = (cfg.cleanIPs || []).map((e) => (typeof e === 'string' ? e : `${e.address}${e.port ? ':' + e.port : ''}${e.remark ? '#' + e.remark : ''}`)).join('\n');
+  const tokenTail = cfg.updateToken ? esc(String(cfg.updateToken).slice(-4)) : '';
 
-  return `<!doctype html><html lang="en" id="html"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}" id="html"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>🪼 bve — panel</title><style>${CSS}</style></head><body>
 <div class="wrap">
 <header class="top">
-<div class="brand"><div class="badge">🪼</div><div><div class="logo">bve<span>.</span><span class="pill">v${esc(cfg.version || '')}</span></div><div class="tagline" data-i18n="tagline">Personal Cloudflare panel</div></div></div>
-<div class="row"><code>${esc(host)}</code><button class="ghost sm" id="langBtn">فارسی</button>
-<form method="post" action="/${sp}/logout" style="margin:0"><button class="ghost sm" data-i18n="logout">Logout</button></form></div></header>
+<div class="brand"><div class="badge">🪼</div><div><div class="logo">bve<span>.</span><span class="pill">v${esc(cfg.version || '')}</span></div><div class="tagline" data-i18n="tagline">${esc(S.tagline)}</div></div></div>
+<div class="row"><code>${esc(host)}</code><span class="langswitch" id="langSwitch">${LANGS.map((l) => `<button data-lang="${l.code}" class="${l.code === lang ? 'on' : ''}" title="${esc(l.name)}">${l.code}</button>`).join('')}</span>
+<form method="post" action="/${sp}/logout" style="margin:0"><button class="ghost sm" data-i18n="logout">${esc(S.logout)}</button></form></div></header>
 
 <div class="stats">
-<div class="stat"><div class="k" data-i18n="status">Panel status</div><div class="v"><span class="dot"></span><span data-i18n="online">Online</span></div><div class="s">${esc(host)} · v${esc(cfg.version || '')}<br>UUID <code>${esc(cfg.uuid)}</code></div></div>
-<div class="stat"><div class="k" data-i18n="configs">Configurations</div><div class="v">${served.length + (cfg.warp ? 2 : 0)}</div><div class="s">VLESS ${count('vless')} · Trojan ${count('trojan')} · SS ${count('ss')}${cfg.warp ? ' · Warp 2' : ''}<br>${descriptors.length} available · ${subCount} per subscription</div></div>
-<div class="stat"><div class="k" data-i18n="cleanips">Clean IPs</div><div class="v">${cleanCount}</div><div class="s">:443 fronted first</div></div>
-<div class="stat"><div class="k" data-i18n="warpstat">Warp</div><div class="v"><span class="dot${cfg.warp ? '' : ' off'}"></span><span data-i18n="${cfg.warp ? 'configured' : 'notconfigured'}">${cfg.warp ? 'Configured' : 'Not configured'}</span></div><div class="s">${cfg.warp ? esc(cfg.warp.endpoint || '') : '—'}</div></div>
+<div class="stat"><div class="k" data-i18n="status">${esc(S.status)}</div><div class="v"><span class="dot"></span><span data-i18n="online">${esc(S.online)}</span></div><div class="s">${esc(host)} · v${esc(cfg.version || '')}<br>UUID <code>${esc(cfg.uuid)}</code></div></div>
+<div class="stat"><div class="k" data-i18n="configs">${esc(S.configs)}</div><div class="v">${served.length + (cfg.warp ? 2 : 0)}</div><div class="s">VLESS ${count('vless')} · Trojan ${count('trojan')} · SS ${count('ss')}${cfg.warp ? ' · Warp 2' : ''}<br>${descriptors.length} available · ${subCount} per subscription</div></div>
+<div class="stat"><div class="k" data-i18n="cleanips">${esc(S.cleanips)}</div><div class="v">${cleanCount}</div><div class="s">:443 fronted first</div></div>
+<div class="stat"><div class="k" data-i18n="warpstat">${esc(S.warpstat)}</div><div class="v"><span class="dot${cfg.warp ? '' : ' off'}"></span><span data-i18n="${cfg.warp ? 'configured' : 'notconfigured'}">${cfg.warp ? esc(S.configured) : esc(S.notconfigured)}</span></div><div class="s">${cfg.warp ? esc(cfg.warp.endpoint || '') : '—'}</div></div>
 </div>
 
 <nav class="tabs">
-<button class="tab on" data-tab="subs" data-i18n="subs">Subscriptions</button>
-<button class="tab" data-tab="cleanip" data-i18n="cleanip">Clean IP</button>
-<button class="tab" data-tab="warp" data-i18n="warp">Warp</button>
-<button class="tab" data-tab="settings" data-i18n="settings">Settings</button>
+<button class="tab on" data-tab="subs" data-i18n="subs">${esc(S.subs)}</button>
+<button class="tab" data-tab="cleanip" data-i18n="cleanip">${esc(S.cleanip)}</button>
+<button class="tab" data-tab="warp" data-i18n="warp">${esc(S.warp)}</button>
+<button class="tab" data-tab="clients" data-i18n="clients">${esc(S.clients)}</button>
+<button class="tab" data-tab="settings" data-i18n="settings">${esc(S.settings)}</button>
 </nav>
 
 <section data-pane="subs">
-<p class="mut" data-i18n="subnote" style="margin:2px 0 10px">Share links update automatically when settings change.</p>
+<p class="mut" data-i18n="subnote" style="margin:2px 0 10px">${esc(S.subnote)}</p>
+${rawCard}
 ${subGroups}
 </section>
 
 <section data-pane="cleanip" hidden>
-<div class="card"><h2 data-i18n="cleanipTitle">Clean IP list — ADD.txt model</h2>
-<p class="mut" data-i18n="cleanipNote" style="margin-top:0"></p>
+<div class="card"><h2 data-i18n="cleanipTitle">${esc(S.cleanipTitle)}</h2>
+<p class="mut" data-i18n="cleanipNote" style="margin-top:0">${esc(S.cleanipNote)}</p>
 <textarea id="cleanIPs" spellcheck="false">${esc(cleanText)}</textarea>
-<div class="row" style="margin-top:12px"><button id="cleanSaveBtn" data-i18n="save">Save</button><span class="mut"><span id="cleanCount">${cleanCount}</span> <span data-i18n="entries">entries</span></span><span class="mut" id="cleanMsg"></span></div>
-<h3 style="margin-top:20px">⚡ Speed test — from YOUR connection</h3>
-<p class="mut" style="margin:4px 0 0">Your browser times the TLS handshake to each saved clean IP over <b>your own network</b> — the only vantage point that matters (on ADSL, the best IP is the one fastest from your line). The ranking is saved to the panel and subscriptions then lead with your fastest fronted IPs. Save list changes first, then test.</p>
-<div class="row" style="margin-top:10px"><button id="speedBtn">Run speed test</button><button class="ghost" id="rankClearBtn">Clear my ranking</button><span class="mut" id="speedMsg"></span></div>
+<div class="row" style="margin-top:12px"><button id="cleanSaveBtn" data-i18n="save">${esc(S.save)}</button><span class="mut"><span id="cleanCount">${cleanCount}</span> <span data-i18n="entries">${esc(S.entries)}</span></span><span class="mut" id="cleanMsg"></span></div>
+<h3 style="margin-top:20px">⚡ <span data-i18n="speedTitle">${esc(S.speedTitle)}</span></h3>
+<p class="mut" style="margin:4px 0 0" data-i18n="speedNote">${esc(S.speedNote)}</p>
+<div class="row" style="margin-top:10px"><button id="speedBtn" data-i18n="speedBtn">${esc(S.speedBtn)}</button><button class="ghost" id="rankClearBtn" data-i18n="speedClear">${esc(S.speedClear)}</button><span class="mut" id="speedMsg"></span></div>
 <div id="speedOut" style="margin-top:10px">${rankingLine ? `<p class="mut" style="margin:0">Your saved ranking (${esc((cfg.cleanIPRankedAt || '').slice(0, 10))}):<br>${rankingLine}</p>` : ''}</div></div>
 </section>
 
 <section data-pane="warp" hidden>
-<div class="card"><h2 data-i18n="warp">Warp</h2>
-<div class="row"><button id="warpBtn" data-i18n="genwarp">Generate Warp</button><span class="mut" id="warpMsg">${cfg.warp ? 'Warp is configured.' : 'No Warp identity yet — Generate registers a fresh WireGuard identity with Cloudflare, then Warp + Warp Pro join every subscription.'}</span></div>
-<h3 style="margin-top:16px">Warp Pro noise (AmneziaWG)</h3>
-<p class="mut" style="margin:4px 0 0">Obfuscation values used by the Warp Pro config. Defaults are the BPB profile.</p>
+<div class="card"><h2 data-i18n="warp">${esc(S.warp)}</h2>
+<div class="row"><button id="warpBtn" data-i18n="genwarp">${esc(S.genwarp)}</button><span class="mut" id="warpMsg">${cfg.warp ? esc(S.warpReady) : esc(S.warpEmpty)}</span></div>
+<h3 style="margin-top:16px" data-i18n="noiseTitle">${esc(S.noiseTitle)}</h3>
+<p class="mut" style="margin:4px 0 0" data-i18n="noiseNote">${esc(S.noiseNote)}</p>
 <div class="row" style="margin-top:8px">
 <label style="margin:0">Jc <input class="num" id="noiseJc" type="number" min="1" max="10" value="${(cfg.warpNoise || {}).jc ?? 5}"></label>
 <label style="margin:0">Jmin <input class="num" id="noiseJmin" type="number" min="10" max="500" value="${(cfg.warpNoise || {}).jmin ?? 50}"></label>
 <label style="margin:0">Jmax <input class="num" id="noiseJmax" type="number" min="10" max="1000" value="${(cfg.warpNoise || {}).jmax ?? 100}"></label>
-<button class="ghost" id="noiseSaveBtn">Save noise</button><span class="mut" id="noiseMsg"></span></div>
-<div class="row" style="margin-top:10px"><button class="ghost" id="warpConfBtn" data-i18n="warpconf">WireGuard .conf</button><button class="ghost" id="warpProBtn" data-i18n="warppro">Warp Pro config (Amnezia)</button></div>
+<button class="ghost" id="noiseSaveBtn" data-i18n="save">${esc(S.save)}</button><span class="mut" id="noiseMsg"></span></div>
+<div class="row" style="margin-top:10px"><button class="ghost" id="warpConfBtn" data-i18n="warpconf">${esc(S.warpconf)}</button><button class="ghost" id="warpProBtn" data-i18n="warppro">${esc(S.warppro)}</button></div>
 <pre class="out" id="warpOut"></pre></div>
+</section>
+
+<section data-pane="clients" hidden>
+<p class="mut" data-i18n="clientsNote" style="margin:2px 0 10px">${esc(S.clientsNote)}</p>
+${clientsHtml}
 </section>
 
 <section data-pane="settings" hidden>
 <div class="grid">
-<div class="card"><h2 data-i18n="conn">Connection</h2>
-<label data-i18n="proxyip">ProxyIP</label><input id="proxyIP" value="${esc(cfg.proxyIP || '')}" placeholder="203.0.113.10 or host:port">
-<label><input type="checkbox" id="nat64" style="width:auto" ${cfg.nat64 === false ? '' : 'checked'}> <span data-i18n="nat64">NAT64 rescue</span></label>
-<label data-i18n="ssmethod">Shadowsocks method</label>
+<div class="card"><h2 data-i18n="conn">${esc(S.conn)}</h2>
+<label data-i18n="proxyip">${esc(S.proxyip)}</label><input id="proxyIP" value="${esc(cfg.proxyIP || '')}" placeholder="203.0.113.10 or host:port">
+<label><input type="checkbox" id="nat64" style="width:auto" ${cfg.nat64 === false ? '' : 'checked'}> <span data-i18n="nat64">${esc(S.nat64)}</span></label>
+<label data-i18n="ssmethod">${esc(S.ssmethod)}</label>
 <select id="ssMethod"><option ${cfg.ssMethod === 'aes-256-gcm' ? 'selected' : ''}>aes-256-gcm</option><option ${cfg.ssMethod === 'aes-128-gcm' ? 'selected' : ''}>aes-128-gcm</option></select>
-<label>Configs per subscription</label>
+<label data-i18n="subCountLabel">${esc(S.subCountLabel)}</label>
 <select id="subCount">${subCountOptions().map((n) => `<option value="${n}" ${subCount === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
-<label>DoH upstream (private DNS route)</label>
+<label data-i18n="dohLabel">${esc(S.dohLabel)}</label>
 <input id="dohUpstream" value="${esc(cfg.dohUpstream || 'https://cloudflare-dns.com/dns-query')}">
-<label>ECH server name</label>
+<label data-i18n="echLabel">${esc(S.echLabel)}</label>
 <input id="echServerName" value="${esc(cfg.echServerName || 'cloudflare-ech.com')}">
-<label>TLS fingerprint (uTLS)</label>
+<label data-i18n="fpLabel">${esc(S.fpLabel)}</label>
 <select id="fingerprint">${['chrome', 'firefox', 'safari', 'ios', 'android', 'random', 'unsafe'].map((f) => `<option ${cfg.fingerprint === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
-<label>Ports in subscriptions (TLS ladder)</label>
+<label data-i18n="portsTlsLabel">${esc(S.portsTlsLabel)}</label>
 <div>${PORT_LADDER_TLS.map((p) => `<label class="chip"><input type="checkbox" data-ports-tls value="${p}" ${!cfg.portsTls || cfg.portsTls.includes(p) ? 'checked' : ''}> ${p}</label>`).join('')}</div>
-<label>Plain (no-TLS) ports</label>
+<label data-i18n="portsPlainLabel">${esc(S.portsPlainLabel)}</label>
 <div>${[80, 8080].map((p) => `<label class="chip"><input type="checkbox" data-ports-plain value="${p}" ${!cfg.portsPlain || cfg.portsPlain.includes(p) ? 'checked' : ''}> ${p}</label>`).join('')}</div>
-<div class="row" style="margin-top:14px"><button id="saveBtn" data-i18n="save">Save</button><span class="mut" id="saveMsg"></span></div></div>
+<div class="row" style="margin-top:14px"><button id="saveBtn" data-i18n="save">${esc(S.save)}</button><span class="mut" id="saveMsg"></span></div></div>
 
-<div class="card"><h2 data-i18n="account">Account</h2>
-<label data-i18n="current">Current password</label><input id="curPass" type="password">
-<label data-i18n="next">New password</label><input id="newPass" type="password">
-<div class="row" style="margin-top:12px"><button id="passBtn" data-i18n="change">Change</button><span class="mut" id="passMsg"></span></div>
-<h2 style="margin-top:20px" data-i18n="rotate">Regenerate credentials</h2>
+<div class="card"><h2 data-i18n="account">${esc(S.account)}</h2>
+<label data-i18n="current">${esc(S.current)}</label><input id="curPass" type="password">
+<label data-i18n="next">${esc(S.next)}</label><input id="newPass" type="password">
+<div class="row" style="margin-top:12px"><button id="passBtn" data-i18n="change">${esc(S.change)}</button><span class="mut" id="passMsg"></span></div>
+<h2 style="margin-top:20px" data-i18n="rotate">${esc(S.rotate)}</h2>
 <div class="row"><button class="danger" data-rotate="uuid">UUID</button><button class="danger" data-rotate="trojan">Trojan</button><button class="danger" data-rotate="ss">Shadowsocks</button></div></div>
 </div>
 
-<div class="card" style="margin-top:16px"><h2>🔄 Updates</h2>
+<div class="card" style="margin-top:16px"><h2>🔄 <span data-i18n="updateTitle">${esc(S.updateTitle)}</span></h2>
 <p class="mut" style="margin-top:0">This panel runs <b>v${esc(cfg.version || '')}</b>. <span id="updLatest"></span></p>
-<div class="row"><button class="ghost" id="updCheckBtn">Check for updates</button><button id="updApplyBtn" disabled>Update now</button><span class="mut" id="updMsg"></span></div>
-<label>Cloudflare API token — for updates only</label>
-<input id="updToken" type="password" autocomplete="off" placeholder="${cfg.updateToken ? 'Saved — paste a new token to replace it' : 'Paste a token (Workers Scripts: Edit · KV Storage: Edit)'}">
-<p class="mut" style="margin:6px 0 0">Stored <b>only</b> in this panel's own KV config — never inside the Worker code. It lets the panel re-upload its own script when you update. Updates are served by the wizard host and only ever move to a <b>newer</b> version.</p>
-<div class="row" style="margin-top:10px"><button class="ghost" id="updSaveBtn">Save update settings</button>
+<div class="row"><button class="ghost" id="updCheckBtn" data-i18n="checkUpdates">${esc(S.checkUpdates)}</button><button id="updApplyBtn" disabled data-i18n="updateNow">${esc(S.updateNow)}</button><span class="mut" id="updMsg"></span></div>
+<label data-i18n="tokenLabel">${esc(S.tokenLabel)}</label>
+<input id="updToken" type="password" autocomplete="off" placeholder="${cfg.updateToken ? esc(S.tokenSaved + ' ••••' + tokenTail + ' — paste a new token to replace it') : 'Paste a token (Workers Scripts: Edit · KV Storage: Edit)'}">
+<p class="mut" style="margin:6px 0 0" data-i18n="tokenNote">${esc(S.tokenNote)}</p>
+<div class="row" style="margin-top:10px"><button class="ghost" id="updSaveBtn" data-i18n="save">${esc(S.save)}</button>
+${cfg.updateToken ? `<button class="ghost" id="updRemoveBtn" data-i18n="tokenRemove">${esc(S.tokenRemove)}</button>` : ''}
 <label style="margin:0"><input type="checkbox" id="autoUpdate" style="width:auto" ${cfg.autoUpdate ? 'checked' : ''}> Auto-update weekly</label><span class="mut" id="updSaveMsg"></span></div>
-<p class="mut" style="margin:6px 0 0">Auto-update uses a weekly cron — Worker installs only; Cloudflare Pages has no cron triggers, so Pages installs update manually here.</p></div>
+<p class="mut" style="margin:6px 0 0" data-i18n="updateAutoNote">${esc(S.updateAutoNote)}</p></div>
 
-<div class="card" style="margin-top:16px"><h2>🤖 Telegram bot</h2>
-<p class="mut" style="margin-top:0">${cfg.botToken ? `Connected as <b>@${esc(cfg.botUsername || '')}</b> · ${cfg.botChatId ? 'owner chat bound ✓' : 'owner not bound yet — send /start to your bot'}` : 'Not connected. Create a bot with @BotFather, paste its token, and connect — the bot delivers your subscription links on /start.'}</p>
+<div class="card" style="margin-top:16px"><h2>🤖 <span data-i18n="botTitle">${esc(S.botTitle)}</span></h2>
+<p class="mut" style="margin-top:0">${cfg.botToken ? `Connected as <b>@${esc(cfg.botUsername || '')}</b> · ${cfg.botChatId ? 'owner chat bound ✓' : 'owner not bound yet — send /start to your bot'}` : esc(S.botEmpty)}</p>
 <label>Bot token (from @BotFather)</label>
 <input id="botToken" type="password" autocomplete="off" placeholder="${cfg.botToken ? 'Saved — paste a new token to replace it' : '123456789:AA…'}">
-<div class="row" style="margin-top:10px"><button id="botConnectBtn">Connect bot</button><button class="ghost" id="botDisconnectBtn">Disconnect</button><span class="mut" id="botMsg"></span></div>
-<p class="mut" style="margin:6px 0 0">The token lives only in this panel's KV. The first chat to send /start becomes the owner; everyone else is politely refused.</p></div>
+<div class="row" style="margin-top:10px"><button id="botConnectBtn" data-i18n="botConnect">${esc(S.botConnect)}</button><button class="ghost" id="botDisconnectBtn" data-i18n="botDisconnect">${esc(S.botDisconnect)}</button><span class="mut" id="botMsg"></span></div>
+<p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p></div>
 </section>
 
-<footer>🪼 bve — personal panel · Agent: Rick</footer>
+<footer>🪼 bve — personal panel · <a class="chan" href="https://t.me/ILIVIR3" target="_blank" rel="noopener">🌀 @ILIVIR3</a><br><span data-i18n="channelLine">${esc(S.channelLine)}</span></footer>
 </div>
 
 <div class="modal" id="qrModal"><div class="box">
 <div class="fmt" id="qrLabel" style="font-weight:700;margin-bottom:12px"></div>
 <img id="qrImg" alt="QR code">
 <code id="qrUrl"></code>
-<div style="margin-top:14px"><button class="ghost" id="qrClose" data-i18n="close">Close</button></div>
+<div style="margin-top:14px"><button class="ghost" id="qrClose" data-i18n="close">${esc(S.close)}</button></div>
 </div></div>
 
 <script>
 const SP = ${JSON.stringify(sp)};
-const I18N = ${JSON.stringify(I18N)};
-let lang = localStorage.getItem('bve-lang') || 'en';
+const STRINGS = ${JSON.stringify(STRINGS)};
+let lang = ${JSON.stringify(lang)};
+const S = () => STRINGS[lang] || STRINGS.en;
 function applyLang() {
   const html = document.getElementById('html');
-  html.lang = lang === 'fa' ? 'fa' : 'en';
-  html.dir = lang === 'fa' ? 'rtl' : 'ltr';
-  document.getElementById('langBtn').textContent = I18N[lang].lang;
-  document.querySelectorAll('[data-i18n]').forEach((el) => { const k = el.getAttribute('data-i18n'); if (I18N[lang][k]) el.textContent = I18N[lang][k]; });
-  localStorage.setItem('bve-lang', lang);
+  html.lang = lang;
+  html.dir = (lang === 'fa' || lang === 'ar') ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach((el) => { const k = el.getAttribute('data-i18n'); if (S()[k]) el.textContent = S()[k]; });
 }
-document.getElementById('langBtn').onclick = () => { lang = lang === 'en' ? 'fa' : 'en'; applyLang(); };
+document.querySelectorAll('#langSwitch [data-lang]').forEach((b) => b.onclick = async () => {
+  const next = b.getAttribute('data-lang');
+  if (next === lang) return;
+  const r = await api('settings', { lang: next });
+  if (r.ok) location.reload();
+});
 let tab = localStorage.getItem('bve-tab') || 'subs';
 function applyTab() {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-tab') === tab));
@@ -290,7 +372,7 @@ function applyTab() {
 document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.getAttribute('data-tab'); applyTab(); });
 applyTab();
 applyLang();
-document.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => { await navigator.clipboard.writeText(b.getAttribute('data-copy')); const old = b.textContent; b.textContent = I18N[lang].copied; setTimeout(() => b.textContent = old, 1200); });
+document.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => { await navigator.clipboard.writeText(b.getAttribute('data-copy')); const old = b.textContent; b.textContent = S().copied; setTimeout(() => b.textContent = old, 1200); });
 const modal = document.getElementById('qrModal');
 document.querySelectorAll('[data-qr]').forEach((b) => b.onclick = () => {
   document.getElementById('qrImg').src = b.getAttribute('data-qr');
@@ -311,7 +393,7 @@ document.getElementById('saveBtn').onclick = async () => {
     fingerprint: document.getElementById('fingerprint').value,
     portsTls: ports('[data-ports-tls]'), portsPlain: ports('[data-ports-plain]'),
   });
-  document.getElementById('saveMsg').textContent = r.ok ? '✓ saved — subscriptions rebuilt' : (r.error || 'error');
+  document.getElementById('saveMsg').textContent = r.ok ? S().savedMsg : (r.error || 'error');
   if (r.ok) setTimeout(() => location.reload(), 700);
 };
 document.getElementById('noiseSaveBtn').onclick = async () => {
@@ -319,25 +401,32 @@ document.getElementById('noiseSaveBtn').onclick = async () => {
   document.getElementById('noiseMsg').textContent = r.ok ? '✓' : (r.error || 'error');
 };
 document.getElementById('updCheckBtn').onclick = async () => {
-  const msg = document.getElementById('updMsg'); msg.textContent = 'checking…';
+  const msg = document.getElementById('updMsg'); msg.textContent = S().checkingMsg;
   const r = await api('update', { do: 'check' });
   if (!r.ok) { msg.textContent = r.error || 'check failed'; return; }
   document.getElementById('updLatest').textContent = 'Latest available: v' + r.latest + '.';
   document.getElementById('updApplyBtn').disabled = !r.updateAvailable;
-  msg.textContent = r.updateAvailable ? 'Update available ✓' : 'You are on the latest version ✓';
+  msg.textContent = r.updateAvailable ? S().updateAvailMsg : S().latestMsg;
 };
 document.getElementById('updApplyBtn').onclick = async () => {
   const msg = document.getElementById('updMsg'); msg.textContent = 'updating — do not close…';
   const r = await api('update', { do: 'apply' });
   if (!r.ok) { msg.textContent = r.error || 'update failed — running version untouched'; return; }
-  msg.textContent = r.updated ? ('Updated to v' + r.to + ' ✓ reload the page') : 'Already current ✓';
+  msg.textContent = r.updated ? ('Updated to v' + r.to + ' ✓ reload the page') : S().latestMsg;
 };
 document.getElementById('updSaveBtn').onclick = async () => {
   const r = await api('settings', { updateToken: document.getElementById('updToken').value.trim(), autoUpdate: document.getElementById('autoUpdate').checked });
   document.getElementById('updSaveMsg').textContent = r.ok ? '✓' : (r.error || 'error');
+  if (r.ok) setTimeout(() => location.reload(), 700);
+};
+const updRemoveBtn = document.getElementById('updRemoveBtn');
+if (updRemoveBtn) updRemoveBtn.onclick = async () => {
+  const r = await api('settings', { clearUpdateToken: true });
+  document.getElementById('updSaveMsg').textContent = r.ok ? '✓' : (r.error || 'error');
+  if (r.ok) setTimeout(() => location.reload(), 700);
 };
 document.getElementById('botConnectBtn').onclick = async () => {
-  const msg = document.getElementById('botMsg'); msg.textContent = 'connecting…';
+  const msg = document.getElementById('botMsg'); msg.textContent = S().checkingMsg;
   const r = await api('bot', { do: 'connect', token: document.getElementById('botToken').value.trim() });
   msg.textContent = r.ok ? ('✓ connected as @' + r.username + ' — now send /start to your bot') : (r.error || 'connect failed');
   if (r.ok) setTimeout(() => location.reload(), 1200);
@@ -388,7 +477,7 @@ document.getElementById('passBtn').onclick = async () => {
   document.getElementById('passMsg').textContent = r.ok ? '✓' : (r.error || 'error');
 };
 document.querySelectorAll('[data-rotate]').forEach((b) => b.onclick = async () => { if (!confirm('Regenerate ' + b.getAttribute('data-rotate') + '? Existing clients must be updated.')) return; const r = await api('rotate', { what: b.getAttribute('data-rotate') }); if (r.ok) location.reload(); });
-document.getElementById('warpBtn').onclick = async () => { document.getElementById('warpMsg').textContent = '…'; const r = await api('warp', {}); document.getElementById('warpMsg').textContent = r.ok ? '✓' : (r.error || 'error'); if (r.ok) setTimeout(() => location.reload(), 600); };
+document.getElementById('warpBtn').onclick = async () => { document.getElementById('warpMsg').textContent = '…'; const r = await api('warp', {}); document.getElementById('warpMsg').textContent = r.ok ? S().warpReady : (r.error || 'error'); if (r.ok) setTimeout(() => location.reload(), 600); };
 async function warpConf(pro) { const r = await fetch('/' + SP + '/api/warp/conf' + (pro ? '?pro=1' : '')); const out = document.getElementById('warpOut'); out.style.display = 'block'; out.textContent = await r.text(); }
 document.getElementById('warpConfBtn').onclick = () => warpConf(false);
 document.getElementById('warpProBtn').onclick = () => warpConf(true);

@@ -9,30 +9,44 @@ Cloudflare account: no custom domain, no second host, nothing extra.
 > Open the wizard, paste your own Cloudflare API token, pick **Worker**
 > or **Pages**, and watch the live terminal install your panel.
 
-**Current version: 1.3.0** — see `CHANGELOG.md` for the full record and
+**Current version: 1.4.0** — see `CHANGELOG.md` for the full record and
 `PLAN.md` for the plan. Agent: Rick.
+
+> 🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
 
 ## The wizard
 
 - **Hosted install (BPB-style):** the wizard creates the `BVE_STORE` KV
   namespace, seeds your secrets, deploys the panel into **your**
   account and hands you the panel link + a one-time password. Your
-  token is used only inside that request, only against
-  `api.cloudflare.com`, and is **never stored or logged**.
+  token is used only against `api.cloudflare.com` during the install
+  and is saved **only inside your own panel's storage** (its KV) in
+  your own account, so the panel can update itself later — never sent
+  anywhere else, never logged, and never stored by the wizard itself.
+  A lost password can be reset from the wizard's success screen.
 - **Worker or Pages:** install the panel as a Worker on
   `workers.dev`, or as a Pages project on `pages.dev` — same panel,
   same config, your choice (the wizard explains the one difference:
   Pages has no cron, so auto-update is manual there).
 - **Live terminal console:** installation streams its real steps —
-  token check, KV, config, upload, probe — as terminal lines while
-  they happen. Nothing is simulated.
+  token check, KV, config, upload, probe — as compact terminal lines
+  while they happen, with a progress bar tied to the events. Nothing
+  is simulated.
 - **Quick token link:** a one-click path to Cloudflare's token page
   with a 3-line guide to the exact template/permissions.
 
 ## The panel
 
 - Random **secure path**, PBKDF2 password, JWT (HS256) session,
-  rate-limited login. English UI with a Persian (RTL) toggle.
+  rate-limited login. **HTTPS is forced** (plain-HTTP requests are
+  redirected). UI in **9 languages** (en, fa, ar, ru, zh, es, tr, de,
+  fr) with correct RTL for Persian and Arabic; the choice is saved in
+  the panel config.
+- **Subscriptions, tidy and collapsible:** each variant (Plain,
+  Enhanced, ECH, Rescue) is an accordion, and a **Raw subscription**
+  card at the top gives you the one link to paste into your client.
+- **Clients tab:** recommended apps per platform, each linked to its
+  official GitHub repo.
 - **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm)
   over WebSocket, XHTTP and gRPC. TLS port ladder
   443/8443/2053/2083/2087/2096 (+ plain 80/8080).
@@ -96,3 +110,15 @@ npm run build:wizard      # bundle the hosted wizard Worker
 Personal project of the owner. Reference projects keep their own
 licences (BPB: GPL-3.0, edgetunnel: GPL-2.0); bve is a clean-room
 implementation and contains no code from them.
+
+---
+
+🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
+
+### Credits
+
+bve is a clean-room build, designed with inspiration from
+[BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)
+and [edgetunnel](https://github.com/cmliu/edgetunnel) — thanks to
+their authors and communities for showing how a personal panel should
+feel. No code was copied from either project.

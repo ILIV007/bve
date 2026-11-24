@@ -13,7 +13,7 @@ Agent: Rick
 - ONE Cloudflare account is fully sufficient — no custom domain, no second host, nothing extra. Panel lives on the account's workers.dev subdomain.
 - Name: **bve** everywhere (repo, Worker, KV, panel branding).
 - Usage and outputs feel like BPB: easy, familiar panel flow and subscription output layout.
-- Wizard is a CORE phase: BPB-style install — user enters a Cloudflare API token in the wizard; the wizard creates Worker + KV + secrets in that one account and returns the panel link. (Rev.5: the wizard is a hosted Worker — see the amendment above. The token only ever talks to the Cloudflare API, is never stored in the panel/KV and never sent to any third party.)
+- Wizard is a CORE phase: BPB-style install — user enters a Cloudflare API token in the wizard; the wizard creates Worker + KV + secrets in that one account and returns the panel link. (Rev.5: the wizard is a hosted Worker — see the amendment above. The token only ever talks to the Cloudflare API. v1.4.0, wolf's decision: the token IS saved into the panel's own KV in the user's own account at install time, so in-panel updates work without re-entering it; the wizard says so plainly. It is never stored by the wizard, never logged, never sent anywhere else.)
 - Secrets only via Worker secrets / Secure Vault — never in chat, plain files or the repo.
 - Subscription generation is 100% local — no hosted converter ever.
 - Free-plan reality: CF-light design (~100k req/day is ample for personal use).
@@ -59,6 +59,16 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [x] Phase 9 — Ship v1.0.0: local git merge + tag; GitHub via PAT connector.
 - [ ] Wolf's first real wizard install + Iran field test (docs/FIELD-TEST.md).
 
+## Status — v1.4.0 (2026-11-24, Agent: Rick)
+- [x] Wolf's post-reset orders implemented (his 2026-11-21 wizard test): wizard + panel UI redesigned (deeper deep-sea craft); terminal made compact (inline waiting cursor, no blank row per event) with a progress bar tied to real installer events; panel subscriptions rebuilt as accordions with a Raw subscription card; Clients tab (official GitHub repos only, verified); 🌀 @ILIVIR3 in the panel footer + README; README credits footer (BPB-Worker-Panel, edgetunnel); panel UI in 9 languages (en, fa, ar, ru, zh, es, tr, de, fr), persisted in config, RTL for fa/ar.
+- [x] Install-leg bugs from wolf's real logs fixed + mock-verified: (B1) schedules PUT now sends the bare `[{cron}]` array Cloudflare expects (was `{schedules:[...]}` → "Could not parse request body") and re-reads to confirm; (B2) missing workers.dev subdomain is claimed via PUT /workers/subdomain from derived candidates instead of hard-failing; (B3) `installCompleted` flag set only at the end — a config without it regenerates + shows the password, and the wizard success screen has a reset-password action; (B4) probe retries 3× before the delete+recreate self-heal; (B6) visitor token saved into the panel's own KV at install time (wolf's decision; wizard copy states it honestly; panel Update card shows it masked with replace/remove).
+- [x] (C) HTTPS forced on panel + wizard (301 to https on workers.dev/pages.dev hosts; local dev untouched) + HSTS on the panel.
+- [x] (D) Ready-made token link — see CHANGELOG v1.4.0 for the researched format.
+- [x] (I) Obfuscation per the REA counter-skill — scoped to bve files only, see CHANGELOG v1.4.0.
+- [x] Tests: unit 41/41, wizard 16/16, integration 9/9 — all green.
+- [ ] Live verification BLOCKED: both Cloudflare accounts' API access returns 403/9109 "User was deactivated" (tokens themselves verify "active"; Workers still serve). The test-account install, Pages-install proof, wizard redeploy and host cleanup all need wolf to check the Cloudflare Trust & Safety abuse report (9f179e6d64553713, re bve.ilivbve.workers.dev) and reactivate/restore API access — see CHANGELOG v1.4.0 (H). v1.4.0 ships to GitHub; the live wizard still serves v1.3.0 until redeploy is possible.
+- [ ] Iran field re-test of the fronted-first sub (wolf).
+
 ## Status — v1.3.0 (2026-11-20, Agent: Rick)
 - [x] Wizard experience overhaul: deep-sea redesign (shared tokens with the panel), 3-step rail, live **terminal console** fed by the installer's real NDJSON log stream, BPB-style quick token link + micro-guide, version displayed (header + "installs bve v1.3.0"), plain-language errors, CSP added.
 - [x] **Worker OR Pages install choice** (BPB checkup in CHANGELOG): Pages = Direct Upload of the panel as `_worker.js` (advanced mode, manifest `{}`), KV binding in the project's production deployment config, `bve.pages.dev` URL, patient probe for domain propagation. Worker installs also set the weekly auto-update cron; the installer records the deploy target into the KV config.
@@ -69,6 +79,7 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [x] **ADSL strengthening**: browser-side clean-IP speed test from the owner's own network + saved ranking driving fronted/rescue order; research + rejects in docs/RESEARCH-ADSL.md.
 - [x] Full live checkup of both sites (findings in CHANGELOG); panel 404-header + CSP fixes in code; repo tidy (README around the wizard link, INSTALL updated, branches pruned).
 - [x] Tests: unit+update+bot 39/39, wizard 11/11, integration 8/8 — all green.
+- [x] Ship verified 2026-11-20 ~23:53 Tehran (Agent: Rick, continuation run): GitHub main = PR #4 merge (21e10cb), tag v1.3.0 on GitHub, local tag v1.3.0 created on 62ab4b9 (tree-identical, 35 blobs); live wizard serves v1.3.0 (17.8 KB page, terminal console #term/#termBody, `/releases/latest.json` = 1.3.0, `/releases/panel.b64` 200), `/api/verify` live-checked with a dummy token (clean JSON error; page maps it to plain language, raw message only in the log). Host account holds exactly `bve` + `bve-wizard`.
 - [ ] Live-proof pending (needs wolf's test account): wizard Pages install with a real token, in-panel self-update E2E, test-account panel install + host-account cleanup, Iran field re-test.
 
 ## Status — v1.2.0 (2026-11-20, Agent: Rick)

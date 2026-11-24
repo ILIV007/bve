@@ -12,18 +12,18 @@ const TOKEN = 'TESTTOKEN-123456';
 const PANEL_SRC = '/* panel bundle marker */ export default { fetch() {} };';
 const PANEL_CODE = gzipSync(Buffer.from(PANEL_SRC, 'utf8')).toString('base64');
 
-function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false } = {}) {
+function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, panelDownTimes = 0, noSubdomain = false } = {}) {
   const calls = [];
-  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, schedules: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
+  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, panelDownTimes, noSubdomain, schedules: null, subdomainCreated: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
   const ok = (result) => new Response(JSON.stringify({ success: true, result, errors: [], messages: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
     calls.push({ url: u, method: opts.method || 'GET', auth: (opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null });
-    if (u.startsWith('https://bve.tester.workers.dev')) {
+    if (/^https:\/\/bve\.[a-z0-9-]+\.workers\.dev/.test(u)) {
       // Panel self-check probe: must NEVER carry the visitor token.
       assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
-      store.probes++;
-      const down = store.panelDownUntilRecreate && !store.recreated;
+      const n = ++store.probes;
+      const down = (store.panelDownUntilRecreate && !store.recreated) || (store.panelDownTimes && n <= store.panelDownTimes);
       return new Response(down ? 'error code: 1101' : '<html>login</html>', { status: down ? 500 : 200 });
     }
     if (u.startsWith('https://bve.pages.dev')) {
@@ -57,8 +57,16 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false } = 
       return ok({ id: 'bve' });
     }
     if (path === '/accounts/acc1/workers/scripts/bve/subdomain' && opts.method === 'POST') return ok({ enabled: true });
-    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules.schedules }); }
-    if (path === '/accounts/acc1/workers/subdomain') return ok({ subdomain: 'tester' });
+    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules }); }
+    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && (opts.method || 'GET') === 'GET') return ok({ schedules: store.schedules || [] });
+    if (path === '/accounts/acc1/workers/subdomain' && (opts.method || 'GET') === 'GET') {
+      if (store.noSubdomain && !store.subdomainCreated) return new Response(JSON.stringify({ success: false, errors: [{ code: 10007, message: 'You do not have a workers.dev subdomain' }] }), { status: 400 });
+      return ok({ subdomain: store.subdomainCreated || 'tester' });
+    }
+    if (path === '/accounts/acc1/workers/subdomain' && opts.method === 'PUT') {
+      store.subdomainCreated = JSON.parse(opts.body).subdomain;
+      return ok({ subdomain: store.subdomainCreated });
+    }
     if (path === '/accounts/acc1/pages/projects/bve' && (opts.method || 'GET') === 'GET') {
       if (!store.pagesProject) return new Response(JSON.stringify({ success: false, errors: [{ code: 8000002, message: 'Project not found' }] }), { status: 404 });
       return ok({ name: 'bve', subdomain: 'bve.pages.dev' });
@@ -113,12 +121,14 @@ test('wizard: fresh install seeds config, uploads bound Worker, returns one-time
 });
 
 test('wizard: update install keeps existing config and credentials', async () => {
-  const existing = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u' };
+  const existing = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true };
   const mock = makeCfMock({ existingConfig: existing });
   const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
   assert.equal(r.updated, true);
   assert.equal(r.adminPassword, null);
   assert.equal(mock.store.config.securePath, 'keepme1234567890');
+  assert.equal(mock.store.config.installCompleted, true);
+  assert.equal(mock.store.config.updateToken, TOKEN, 'update token refreshed on re-install (B6)');
   assert.equal(r.panelUrl, 'https://bve.tester.workers.dev/keepme1234567890/');
 });
 
@@ -132,7 +142,7 @@ test('wizard: install self-heals a 1101 first upload via delete + re-upload', as
   assert.ok(logs.some((l) => l.includes('recreating')));
 });
 
-test('wizard worker: GET / serves the v1.3 page (token link, terminal, targets, version)', async () => {
+test('wizard worker: GET / serves the v1.4 page (token link, terminal, targets, version)', async () => {
   const res = await worker.fetch(new Request('https://bve-wizard.example/'));
   assert.equal(res.status, 200);
   const body = await res.text();
@@ -140,8 +150,10 @@ test('wizard worker: GET / serves the v1.3 page (token link, terminal, targets, 
   assert.ok(body.includes('never stored'));
   assert.ok(body.includes('api.cloudflare.com'));
   assert.ok(body.includes('https://dash.cloudflare.com/profile/api-tokens'), 'BPB-style quick token link');
-  assert.ok(body.includes('Edit Cloudflare Workers'), 'token micro-guide');
+  assert.ok(body.includes('permissions pre-filled'), 'ready-made token link (D)');
+  assert.ok(body.includes('workers_kv_storage'), 'template pre-fills the 3 least-privilege permissions (D)');
   assert.ok(body.includes('id="term"'), 'terminal console');
+  assert.ok(body.includes('id="progBar"'), 'install progress bar (B5)');
   assert.ok(body.includes('value="pages"'), 'worker/pages target selector');
   const { VERSION } = await import('../src/config.js');
   assert.ok(body.includes('v' + VERSION), 'wizard shows the version it installs');
@@ -177,8 +189,10 @@ test('wizard worker: POST /api/verify + /api/install stream the full flow as NDJ
     assert.ok(events.filter((e) => e.type === 'log').length >= 6, 'terminal lines streamed from real installer logs');
     assert.ok(events.some((e) => e.type === 'log' && /Auto-update schedule set/.test(e.msg)), 'cron step narrated');
     assert.ok(!JSON.stringify(events).includes(TOKEN), 'token never echoed in the stream');
-    assert.deepEqual(mock.store.schedules.schedules, [{ cron: '17 4 * * 1' }]);
+    assert.deepEqual(mock.store.schedules, [{ cron: '17 4 * * 1' }], 'schedules PUT body is a bare array (B1)');
     assert.deepEqual(mock.store.config.deploy, { target: 'worker', accountId: 'acc1' });
+    assert.equal(mock.store.config.updateToken, TOKEN, 'visitor token saved into the panel KV (B6)');
+    assert.equal(mock.store.config.installCompleted, true, 'install marked complete at the end (B3)');
   });
   for (const c of mock.calls) {
     if (c.auth) assert.ok(c.url.startsWith(API), 'token must only ever go to api.cloudflare.com');
@@ -234,4 +248,63 @@ test('wizard worker: rejects missing token and unknown routes', async () => {
   assert.equal((await bad.json()).ok, false);
   const nf = await worker.fetch(new Request('https://bve-wizard.example/nope'));
   assert.equal(nf.status, 404);
+});
+
+test('wizard: incomplete install regenerates the admin password and shows it (B3)', async () => {
+  // Config exists (seeded by a run that died before the success
+  // screen) but has no installCompleted flag — the old code went
+  // "credentials unchanged" and the password was lost.
+  const existing = { securePath: 'unfinished12345678', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u' };
+  const mock = makeCfMock({ existingConfig: existing });
+  const logs = [];
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, (m) => logs.push(m)));
+  assert.equal(r.updated, true, 'it is an update install');
+  assert.ok(r.adminPassword && r.adminPassword.length >= 10, 'a fresh password is generated and returned');
+  assert.ok(await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+  assert.equal(mock.store.config.installCompleted, true);
+  assert.ok(logs.some((l) => /never finished/.test(l)), 'terminal explains the regeneration');
+});
+
+test('wizard: fresh account without a workers.dev subdomain gets one claimed (B2)', async () => {
+  const mock = makeCfMock({ noSubdomain: true });
+  const logs = [];
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', accountName: 'Test Account' }, PANEL_CODE, (m) => logs.push(m)));
+  assert.ok(mock.store.subdomainCreated, 'installer claimed a subdomain via PUT');
+  assert.equal(r.panelUrl, `https://bve.${mock.store.subdomainCreated}.workers.dev/${mock.store.config.securePath}/`);
+  assert.equal(mock.store.config.installCompleted, true);
+  assert.ok(logs.some((l) => /subdomain claimed/.test(l)));
+});
+
+test('wizard: probe retries before recreating — transient 500s do not trigger a rebuild (B4)', async () => {
+  const mock = makeCfMock({ panelDownTimes: 2 });
+  const logs = [];
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, (m) => logs.push(m)));
+  assert.equal(mock.store.scriptPuts, 1, 'no recreate for a probe that heals on retry');
+  assert.equal(mock.store.deleted, false);
+  assert.equal(r.probeStatus, 200);
+  assert.ok(logs.some((l) => /waiting a moment before retrying/.test(l)));
+});
+
+test('wizard worker: POST /api/reset-password regenerates the panel password (B3)', async () => {
+  const mock = makeCfMock();
+  await withMock(mock, async () => {
+    await install(TOKEN, 'acc1', { adminUser: 'admin', adminPassword: '' }, PANEL_CODE, () => {});
+    const res = await worker.fetch(new Request('https://bve-wizard.example/api/reset-password', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: TOKEN, accountId: 'acc1' }),
+    }));
+    const j = await res.json();
+    assert.equal(j.ok, true);
+    assert.ok(j.adminPassword && j.adminPassword.length >= 10);
+    assert.ok(await verifyPassword(j.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+    assert.ok(!JSON.stringify(j).includes(TOKEN), 'token never echoed');
+  });
+});
+
+test('wizard worker: http requests redirect to https (C)', async () => {
+  const res = await worker.fetch(new Request('http://bve-wizard.ilibve.workers.dev/'));
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://bve-wizard.ilibve.workers.dev/');
+  const local = await worker.fetch(new Request('http://localhost:8787/'));
+  assert.equal(local.status, 200, 'local dev over http is not redirected');
 });
