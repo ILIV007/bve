@@ -3,8 +3,8 @@
 // Clean-IP multiplication swaps ONLY the address; SNI/Host/path untouched.
 // Agent: Rick
 import { b64encodeText, b64urlText, enc } from '../util.js';
-import { PORT_LADDER_TLS, PORT_LADDER_PLAIN, orderedCleanIPEntries, validSubCount } from '../config.js';
-import { warpLink } from '../warp.js';
+import { PORT_LADDER_TLS, PORT_LADDER_PLAIN, SUB_COUNT_DEFAULT, orderedCleanIPEntries, validSubCount } from '../config.js';
+import { warpLink, splitEndpoint, bracketHost } from '../warp.js';
 
 export const VARIANTS = ['plain', 'enhanced', 'ech'];
 export const ECH_CONFIG_LIST = 'cloudflare-ech.com+udp://1.1.1.1';
@@ -85,8 +85,10 @@ export function buildDescriptors(cfg, host) {
   // 3 — Shadowsocks
   push('ss', 'ws', 443, true);
   push('ss', 'ws', 8443, true);
-  // 4 — plain (no TLS) WS ports
-  for (const port of filterLadder([80, 8080], cfg.portsPlain)) {
+  // 4 — plain (no TLS) WS ports. v1.4.1 (M5): the full plain ladder
+  // (PORT_LADDER_PLAIN) is used, not just [80, 8080] — the extra
+  // fallbacks (8880, 2052, 2082, 2086, 2095) now appear in subscriptions.
+  for (const port of filterLadder(PORT_LADDER_PLAIN, cfg.portsPlain)) {
     push('vless', 'ws', port, false);
     push('trojan', 'ws', port, false);
   }
@@ -107,6 +109,8 @@ function fpFor(cfg, d, variant) {
 export function descriptorToLink(d, cfg, variant = 'plain') {
   const q = new URLSearchParams();
   const name = encodeURIComponent(d.name);
+  // v1.4.1 (M11): IPv6 addresses are bracketed in URLs ([2001:db8::1]:443).
+  const host = bracketHost(d.address);
   if (d.protocol === 'vless') {
     q.set('encryption', 'none');
     q.set('security', d.tls ? 'tls' : 'none');
@@ -116,7 +120,7 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
     if (d.transport === 'ws') { q.set('host', d.hostHeader); q.set('path', d.path); }
     if (d.transport === 'xhttp') { q.set('host', d.hostHeader); q.set('path', d.path); q.set('mode', 'stream-one'); }
     if (d.transport === 'grpc') { q.set('serviceName', d.serviceName); q.set('authority', d.hostHeader); }
-    return `vless://${cfg.uuid}@${d.address}:${d.port}?${q.toString()}#${name}`;
+    return `vless://${cfg.uuid}@${host}:${d.port}?${q.toString()}#${name}`;
   }
   if (d.protocol === 'trojan') {
     q.set('security', d.tls ? 'tls' : 'none');
@@ -125,12 +129,14 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
     q.set('type', d.transport);
     if (d.transport === 'ws' || d.transport === 'xhttp') { q.set('host', d.hostHeader); q.set('path', d.path); if (d.transport === 'xhttp') q.set('mode', 'stream-one'); }
     if (d.transport === 'grpc') { q.set('serviceName', d.serviceName); q.set('authority', d.hostHeader); }
-    return `trojan://${encodeURIComponent(cfg.trojanPassword)}@${d.address}:${d.port}?${q.toString()}#${name}`;
+    return `trojan://${encodeURIComponent(cfg.trojanPassword)}@${host}:${d.port}?${q.toString()}#${name}`;
   }
   // Shadowsocks over WebSocket via v2ray-plugin style link.
-  const userinfo = b64encodeText(`${cfg.ssMethod}:${cfg.ssPassword}`);
+  // v1.4.1: SIP002 base64url userinfo — standard base64 can emit '/'
+  // and '=', which are not valid in a URI userinfo component.
+  const userinfo = b64urlText(`${cfg.ssMethod}:${cfg.ssPassword}`);
   const plugin = `v2ray-plugin;mode=websocket;host=${d.hostHeader};path=${d.path}${d.tls ? ';tls' : ''}`;
-  return `ss://${userinfo}@${d.address}:${d.port}?plugin=${encodeURIComponent(plugin)}#${name}`;
+  return `ss://${userinfo}@${host}:${d.port}?plugin=${encodeURIComponent(plugin)}#${name}`;
 }
 
 // The served descriptor set: the full priority-ordered pool, cut to
@@ -138,10 +144,11 @@ export function descriptorToLink(d, cfg, variant = 'plain') {
 // follows priority order exactly, so weaker classes never jump ahead
 // of stronger ones, and nothing is ever padded or duplicated. Warp
 // links/outbounds are appended after the cut and do not count.
+// v1.4.1: an invalid subCount used to fail open to the FULL pool; it
+// now falls back to the default (23), matching what the UI displays.
 export function servedDescriptors(cfg, host) {
   const all = buildDescriptors(cfg, host);
-  const n = validSubCount(cfg.subCount);
-  return n === null ? all : all.slice(0, n);
+  return all.slice(0, validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT);
 }
 
 export function generateLinks(cfg, host, variant = 'plain') {
@@ -197,15 +204,23 @@ export function generateXray(cfg, host, variant = 'plain') {
   });
   if (variant === 'enhanced') outbounds.push({ tag: 'fragment', protocol: 'freedom', settings: { finalmask: fragmentFinalmask() } });
   if (cfg.warp) {
-    outbounds.push({
-      tag: 'warp', protocol: 'wireguard',
-      settings: {
-        secretKey: cfg.warp.privateKey,
-        address: [cfg.warp.addressV4 + '/32', ...(cfg.warp.addressV6 ? [cfg.warp.addressV6 + '/128'] : [])],
-        peers: [{ publicKey: cfg.warp.peerPublicKey, endpoint: cfg.warp.endpoint, allowedIPs: ['0.0.0.0/0', '::/0'] }],
-        reserved: cfg.warp.reserved || [0, 0, 0],
-      },
-    });
+    // v1.4.1: TWO warp outbounds (Warp + Warp Pro), matching the two
+    // links generateLinks appends. The Pro entry is the same WireGuard
+    // identity under its own tag — the Amnezia noise profile only
+    // applies to the .conf download, not to Xray/sing-box/Clash, so
+    // the two entries are intentionally identical except for the tag.
+    // (Before: links counted +2, Xray/sing-box/Clash counted +1.)
+    for (const tag of ['warp', 'warp-pro']) {
+      outbounds.push({
+        tag, protocol: 'wireguard',
+        settings: {
+          secretKey: cfg.warp.privateKey,
+          address: [cfg.warp.addressV4 + '/32', ...(cfg.warp.addressV6 ? [cfg.warp.addressV6 + '/128'] : [])],
+          peers: [{ publicKey: cfg.warp.peerPublicKey, endpoint: cfg.warp.endpoint, allowedIPs: ['0.0.0.0/0', '::/0'] }],
+          reserved: cfg.warp.reserved || [0, 0, 0],
+        },
+      });
+    }
   }
   outbounds.push({ tag: 'direct', protocol: 'freedom' }, { tag: 'block', protocol: 'blackhole' });
   return {
@@ -229,7 +244,8 @@ export function generateSingbox(cfg, host, variant = 'plain') {
     tags.push(tag);
     const tls = d.tls ? {
       enabled: true, server_name: d.sni,
-      utls: { enabled: true, fingerprint: cfg.fingerprint || 'chrome' },
+      // v1.4.1 (M6): Enhanced uses fp=unsafe here too (was chrome).
+      utls: { enabled: true, fingerprint: fpFor(cfg, d, variant) },
       ...(variant === 'enhanced' ? { record_fragment: true } : {}),
       ...(variant === 'ech' ? { ech: { enabled: true, query_server_name: echServerName(cfg) } } : {}),
     } : undefined;
@@ -241,11 +257,17 @@ export function generateSingbox(cfg, host, variant = 'plain') {
     else outbounds.push({ type: 'shadowsocks', tag, server: d.address, server_port: d.port, method: cfg.ssMethod, password: cfg.ssPassword, plugin: 'v2ray-plugin', plugin_opts: `mode=websocket;host=${d.hostHeader};path=${d.path}${d.tls ? ';tls' : ''}` });
   });
   if (cfg.warp) {
-    outbounds.push({
-      type: 'wireguard', tag: 'warp', address: [cfg.warp.addressV4 + '/32', ...(cfg.warp.addressV6 ? [cfg.warp.addressV6 + '/128'] : [])],
-      private_key: cfg.warp.privateKey, peers: [{ address: String(cfg.warp.endpoint).split(':')[0], port: Number(String(cfg.warp.endpoint).split(':')[1] || 2408), public_key: cfg.warp.peerPublicKey, reserved: cfg.warp.reserved || [0, 0, 0], allowed_ips: ['0.0.0.0/0', '::/0'] }],
-    });
-    tags.push('warp');
+    // v1.4.1: TWO warp outbounds (Warp + Warp Pro), matching the two
+    // links — see the Xray note above. The endpoint is split on its
+    // last colon (splitEndpoint), so an IPv6 endpoint is not mangled.
+    const ep = splitEndpoint(cfg.warp.endpoint);
+    for (const tag of ['warp', 'warp-pro']) {
+      outbounds.push({
+        type: 'wireguard', tag, address: [cfg.warp.addressV4 + '/32', ...(cfg.warp.addressV6 ? [cfg.warp.addressV6 + '/128'] : [])],
+        private_key: cfg.warp.privateKey, peers: [{ address: ep.host, port: ep.port || 2408, public_key: cfg.warp.peerPublicKey, reserved: cfg.warp.reserved || [0, 0, 0], allowed_ips: ['0.0.0.0/0', '::/0'] }],
+      });
+      tags.push(tag);
+    }
   }
   outbounds.push({ type: 'selector', tag: 'proxy', outbounds: tags, default: tags[0] });
   outbounds.push({ type: 'direct', tag: 'direct' }, { type: 'block', tag: 'block' });
@@ -265,12 +287,15 @@ export function generateClash(cfg, host, variant = 'plain') {
   const lines = ['proxies:'];
   for (const d of descriptors) {
     names.push(d.name);
-    const parts = [`name: ${yamlStr(d.name)}`, `server: ${d.address}`, `port: ${d.port}`];
+    // v1.4.1 (M11): the server is single-quoted — a bare IPv6 literal
+    // (2001:db8::1) is not valid unquoted YAML here.
+    const parts = [`name: ${yamlStr(d.name)}`, `server: ${yamlStr(d.address)}`, `port: ${d.port}`];
     if (d.protocol === 'vless') { parts.push('type: vless', `uuid: ${cfg.uuid}`, 'udp: true'); }
     if (d.protocol === 'trojan') { parts.push('type: trojan', `password: ${yamlStr(cfg.trojanPassword)}`, 'udp: true'); }
     if (d.protocol === 'ss') { parts.push('type: ss', `cipher: ${cfg.ssMethod}`, `password: ${yamlStr(cfg.ssPassword)}`, 'udp: true', `plugin: v2ray-plugin`, `plugin-opts: { mode: websocket, host: ${d.hostHeader}, path: ${d.path}${d.tls ? ', tls: true' : ''} }`); }
     if (d.tls && d.protocol !== 'ss') {
-      parts.push('tls: true', `servername: ${d.sni}`, 'client-fingerprint: ' + (cfg.fingerprint || 'chrome'));
+      // v1.4.1 (M6): Enhanced uses fp=unsafe here too (was chrome).
+      parts.push('tls: true', `servername: ${d.sni}`, 'client-fingerprint: ' + fpFor(cfg, d, variant));
       if (variant === 'ech') parts.push('ech-opts: { enable: true, query-server-name: ' + echServerName(cfg) + ' }');
     }
     if (d.transport === 'ws' && d.protocol !== 'ss') parts.push(`network: ws`, `ws-opts: { path: ${d.path}, headers: { Host: ${d.hostHeader} } }`);
@@ -279,9 +304,14 @@ export function generateClash(cfg, host, variant = 'plain') {
     lines.push(`  - { ${parts.join(', ')} }`);
   }
   if (cfg.warp) {
-    names.push('Warp');
-    const [wh, wp] = String(cfg.warp.endpoint).split(':');
-    lines.push(`  - { name: ${yamlStr('Warp')}, type: wireguard, server: ${wh}, port: ${wp || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
+    // v1.4.1: TWO warp entries (Warp + Warp Pro), matching the two links
+    // — see the Xray note above. Server is quoted (IPv6-safe) and the
+    // endpoint is split on its last colon.
+    const ep = splitEndpoint(cfg.warp.endpoint);
+    for (const warpName of ['Warp', 'Warp Pro']) {
+      names.push(warpName);
+      lines.push(`  - { name: ${yamlStr(warpName)}, type: wireguard, server: ${yamlStr(ep.host)}, port: ${ep.port || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
+    }
   }
   lines.push('proxy-groups:');
   lines.push(`  - { name: main, type: select, proxies: [${names.map(yamlStr).join(', ')}] }`);

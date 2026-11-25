@@ -408,7 +408,7 @@ import { panelPage, loginPage } from '../src/ui.js';
 test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
   assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
   const keys = Object.keys(STRINGS.en);
-  assert.ok(keys.length >= 80, 'panel string catalogue is complete');
+  assert.equal(keys.length, 172, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login)');
   for (const l of LANGS) {
     for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
     assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');
@@ -431,4 +431,224 @@ test('ui: panel renders in every language with accordion subs, raw card, clients
     const lp = loginPage(c);
     assert.ok(lp.includes(`lang="${l.code}"`), `${l.code}: login page language`);
   }
+});
+
+test('v1.4.1 (M12/M13/M14/M15/M16): panel strings live in STRINGS, rescue closed, login has a switcher', () => {
+  // M16 err keys: translated in every language, never the raw key name.
+  const errKeys = ['errDohBodyTooLarge', 'errMissingDnsParam', 'errDohUpstream', 'errNoMeasurements', 'errUnknownUpdateAction', 'errUnknownBotAction', 'errPasswordTooShort', 'errCurrentPasswordIncorrect', 'errUnknownCredential', 'errUnknownAction', 'errWarpAlreadyConfigured', 'errUnauthorised', 'errNoUpdateToken', 'errDeployTargetUnknown', 'errUpdateManifestFetch', 'errUpdateManifestMalformed', 'errUpdateBundleFetch', 'errUpdateBundleEmpty', 'errUpdateBundleHash', 'errUpdateBundleHttps', 'errUpdateBundleOrigin', 'errUpdateBundleMalformed', 'errBotTokenMissing', 'errTelegramApi', 'errWarpRegistration', 'errCloudflareApi', 'errTooManyAttempts', 'errInvalidLogin'];
+  for (const k of errKeys) for (const l of LANGS) assert.notEqual(t(l.code, k), k, `${l.code}: ${k} must be translated`);
+  assert.equal(t('fa', 'errWarpAlreadyConfigured'), 'وارپ قبلاً پیکربندی شده است');
+  assert.equal(t('fa', 'errPasswordTooShort'), 'رمز جدید باید حداقل ۸ کاراکتر باشد');
+  // M15: the unauthenticated login page carries its own ?lang= switcher
+  // and uses the (previously dead) loginTitle key as its heading.
+  const c = testCfg(); c.lang = 'en'; c.version = '1.4.0';
+  const lp = loginPage(c);
+  for (const l of LANGS) assert.ok(lp.includes(`href="?lang=${l.code}"`), `login switcher links ?lang=${l.code}`);
+  assert.ok(lp.includes('<h2>Login</h2>'), 'login heading uses loginTitle');
+  assert.ok(!lp.includes('<h2>Sign in</h2>'), 'signin stays on the button only');
+  // M12/M13/M14/M16 + M5 UI: rescue closed, Plain open with translated
+  // headings, full plain ladder as chips, translated client notes.
+  for (const l of LANGS) {
+    const cc = testCfg(); cc.lang = l.code; cc.version = '1.4.0';
+    const html = panelPage(cc, HOST);
+    assert.ok(!html.includes('<details class="acc accent" open>'), `${l.code}: rescue accordion closed by default (M12)`);
+    assert.ok(html.includes('<details class="acc" open>'), `${l.code}: plain accordion stays open`);
+    assert.ok(html.includes(`<h3>${STRINGS[l.code].plain}</h3>`), `${l.code}: variant heading translated (M13)`);
+    for (const p of PORT_LADDER_PLAIN) assert.ok(html.includes(`data-ports-plain value="${p}"`), `${l.code}: plain chip :${p} (M5)`);
+    assert.ok(html.includes(STRINGS[l.code].noteV2rayNGAndroid), `${l.code}: client notes translated (M14)`);
+    assert.ok(html.includes(STRINGS[l.code].autoUpdateWeekly), `${l.code}: auto-update label translated (M16)`);
+    assert.ok(html.includes(STRINGS[l.code].password), `${l.code}: account card uses the password key`);
+  }
+  const en = panelPage(testCfg(), HOST);
+  assert.ok(en.includes('data-ports-plain value="2095"'), 'plain ladder reaches 2095 in the UI');
+  assert.ok(en.includes('force: true') && en.includes('warpRegenConfirm'), 'warp re-register confirms and sends force:true');
+  assert.ok(en.includes('sing-box-for-apple/releases'), 'SFM links to the Releases page, not the repo root');
+  assert.ok(en.includes('Paste a token (Workers Scripts: Edit · KV Storage: Edit)'), 'update-token placeholder comes from tokenPlaceholder');
+});
+import { loginRateLimited, recordLoginFailure, recordLoginSuccess } from '../src/auth.js';
+import { splitEndpoint, warpLink } from '../src/warp.js';
+import { dohExchange } from '../src/protocols/session.js';
+import { handleDoh } from '../src/index.js';
+import { PORT_LADDER_PLAIN } from '../src/config.js';
+
+test('v1.4.1 (M5): the full plain port ladder is used, not just 80/8080', () => {
+  const cfg = testCfg();
+  const ds = buildDescriptors(cfg, HOST);
+  for (const p of [80, 8080, 8880, 2052, 2082, 2086, 2095]) {
+    assert.ok(ds.some((d) => !d.tls && d.port === p && d.protocol === 'vless'), `plain VLESS :${p} present`);
+  }
+  assert.deepEqual(filterLadder(PORT_LADDER_PLAIN, null), PORT_LADDER_PLAIN);
+});
+
+test('v1.4.1 (M6): Enhanced fp=unsafe reaches sing-box and Clash, not just links/Xray', () => {
+  const cfg = testCfg();
+  const sb = generateSingbox(cfg, HOST, 'enhanced');
+  const tlsOut = sb.outbounds.filter((o) => o.tls && o.tls.utls);
+  assert.ok(tlsOut.length > 0);
+  for (const o of tlsOut) assert.equal(o.tls.utls.fingerprint, 'unsafe');
+  const clash = generateClash(cfg, HOST, 'enhanced');
+  assert.match(clash, /client-fingerprint: unsafe/);
+  assert.ok(!/client-fingerprint: chrome/.test(clash), 'no plain fingerprint leaks into enhanced Clash');
+  const sbPlain = generateSingbox(cfg, HOST, 'plain');
+  assert.ok(sbPlain.outbounds.some((o) => o.tls && o.tls.utls && o.tls.utls.fingerprint === 'chrome'));
+});
+
+test('v1.4.1 (M7): rotating the JWT secret invalidates pre-change sessions', async () => {
+  const token = await signJwt({ sub: 'admin' }, 'old-secret');
+  assert.ok(await verifyJwt(token, 'old-secret'));
+  assert.equal(await verifyJwt(token, 'new-secret-after-password-change'), null, 'a token signed with the old secret must not verify against the rotated secret');
+  const fresh = await signJwt({ sub: 'admin' }, 'new-secret-after-password-change');
+  assert.ok(await verifyJwt(fresh, 'new-secret-after-password-change'));
+});
+
+test('v1.4.1: malformed password salt never verifies (no NaN->0 fallback)', async () => {
+  assert.equal(await verifyPassword('anything', 'zz', '00'), false);
+  assert.equal(await verifyPassword('anything', 'abc', '00'), false, 'odd-length hex');
+  assert.equal(await verifyPassword('anything', '', '00'), false);
+  await assert.rejects(() => hashPassword('x', 'zz'), /invalid password salt/);
+});
+
+test('v1.4.1 (M8): login rate limit is KV-backed when a store is passed', async () => {
+  const store = new Map();
+  const kv = { get: async (k) => (store.has(k) ? store.get(k) : null), put: async (k, v) => { store.set(k, v); }, delete: async (k) => { store.delete(k); } };
+  const ip = '203.0.113.50';
+  assert.equal(await loginRateLimited(ip, kv), false);
+  for (let i = 0; i < 7; i++) { await recordLoginFailure(ip, kv); assert.equal(await loginRateLimited(ip, kv), false); }
+  await recordLoginFailure(ip, kv);
+  assert.equal(await loginRateLimited(ip, kv), true, '8 failures in a minute blocks');
+  await recordLoginSuccess(ip, kv);
+  assert.equal(await loginRateLimited(ip, kv), false, 'a success clears the counter');
+});
+
+test('v1.4.1 (M8): in-memory fallback clears on success and evicts stale entries', async () => {
+  const ip = '203.0.113.51';
+  assert.equal(await loginRateLimited(ip), false);
+  for (let i = 0; i < 8; i++) await recordLoginFailure(ip);
+  assert.equal(await loginRateLimited(ip), true);
+  await recordLoginSuccess(ip);
+  assert.equal(await loginRateLimited(ip), false);
+  // Stale-window eviction: 8 failures, then the clock jumps past the window.
+  const ip2 = '203.0.113.52';
+  for (let i = 0; i < 8; i++) await recordLoginFailure(ip2);
+  assert.equal(await loginRateLimited(ip2), true);
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 61_000;
+    assert.equal(await loginRateLimited(ip2), false, 'entries older than the window are evicted, not kept forever');
+  } finally { Date.now = realNow; }
+});
+
+test('v1.4.1 (M11): IPv6 clean IPs are bracketed in links and quoted in Clash', () => {
+  const cfg = testCfg();
+  cfg.cleanIPs = ['2001:db8::1', '[2606:4700:4700::1111]:8443#v6'];
+  cfg.subCount = 103; // the :8443 entry sorts after the ladder, past the default 23-cut
+  const links = generateLinks(cfg, HOST, 'plain');
+  const v6links = links.filter((l) => l.includes('2001:db8'));
+  assert.ok(v6links.length > 0);
+  for (const l of v6links) assert.match(l, /@\[2001:db8::1\]:443\?/, l);
+  assert.ok(!links.some((l) => l.includes('@2001:db8')), 'no unbracketed IPv6 host in any link');
+  const clash = generateClash(cfg, HOST, 'plain');
+  assert.match(clash, /server: '2001:db8::1'/);
+  assert.match(clash, /server: '2606:4700:4700::1111'/);
+});
+
+test('v1.4.1 (M11): warp endpoints split on the last colon; IPv6 bracketed', () => {
+  assert.deepEqual(splitEndpoint('engage.cloudflareclient.com:2408'), { host: 'engage.cloudflareclient.com', port: 2408 });
+  assert.deepEqual(splitEndpoint('[2001:db8::1]:2408'), { host: '2001:db8::1', port: 2408 });
+  assert.deepEqual(splitEndpoint('2001:db8::1'), { host: '2001:db8::1', port: null });
+  assert.deepEqual(splitEndpoint('example.com'), { host: 'example.com', port: null });
+  const warp = { privateKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', publicKey: 'x', peerPublicKey: 'peerkey=', addressV4: '172.16.0.2', addressV6: '', reserved: [0, 0, 0], endpoint: '[2001:db8::1]:2408' };
+  const link = warpLink(warp, 'Warp');
+  assert.match(link, /@\[2001:db8::1\]:2408\?/);
+  assert.ok(!link.includes('@2001:db8::1:'), 'IPv6 host must be bracketed in the warp link');
+});
+
+test('v1.4.1: an invalid subCount falls back to the default 23, not the full pool', () => {
+  const cfg = testCfg();
+  assert.ok(buildDescriptors(cfg, HOST).length > 23, 'pool is bigger than the default cut');
+  for (const bad of [24, 3, 113, 'abc', undefined, null]) {
+    cfg.subCount = bad;
+    assert.equal(servedDescriptors(cfg, HOST).length, 23, `subCount=${bad}`);
+  }
+  cfg.subCount = 13;
+  assert.equal(servedDescriptors(cfg, HOST).length, 13);
+});
+
+test('v1.4.1: SS userinfo is base64url (no / or =)', () => {
+  const cfg = testCfg();
+  cfg.ssPassword = '????????????????';
+  cfg.subCount = 103; // SS descriptors sit past the default 23-cut
+  const links = generateLinks(cfg, HOST, 'plain').filter((l) => l.startsWith('ss://'));
+  assert.ok(links.length > 0);
+  for (const l of links) {
+    const userinfo = l.slice('ss://'.length).split('@')[0];
+    assert.match(userinfo, /^[A-Za-z0-9_-]+$/, userinfo);
+  }
+});
+
+test('v1.4.1: Warp counts align — 2 links and 2 outbounds in every format', () => {
+  const cfg = testCfg();
+  cfg.warp = { privateKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', publicKey: 'x', peerPublicKey: 'peerkey=', accountId: 'a', addressV4: '172.16.0.2', addressV6: 'fd01::2', reserved: [0, 0, 0], endpoint: 'engage.cloudflareclient.com:2408' };
+  const links = generateLinks(cfg, HOST, 'plain');
+  assert.equal(links.filter((l) => l.startsWith('wireguard://')).length, 2);
+  const xray = generateXray(cfg, HOST, 'plain');
+  assert.deepEqual(xray.outbounds.filter((o) => o.protocol === 'wireguard').map((o) => o.tag), ['warp', 'warp-pro']);
+  const sb = generateSingbox(cfg, HOST, 'plain');
+  assert.deepEqual(sb.outbounds.filter((o) => o.type === 'wireguard').map((o) => o.tag), ['warp', 'warp-pro']);
+  assert.ok(sb.outbounds.find((o) => o.type === 'selector').outbounds.includes('warp-pro'));
+  const clash = generateClash(cfg, HOST, 'plain');
+  assert.match(clash, /name: 'Warp'/);
+  assert.match(clash, /name: 'Warp Pro'/);
+});
+
+test('Trojan session: wrong password is dropped (constant-time compare)', async () => {
+  const cfg = testCfg();
+  const buffer = new StreamBuffer();
+  const hostBytes = enc.encode('example.org');
+  const frame = concatBytes(enc.encode(sha224Hex('wrong-password')), new Uint8Array([0x0d, 0x0a, 1, 3, hostBytes.length]), hostBytes, new Uint8Array([0x01, 0xbb, 0x0d, 0x0a]), enc.encode('ping'));
+  buffer.push(frame); buffer.close();
+  let dialed = false;
+  await handleProxySession({ buffer, send: async () => {}, cfg, protocol: 'trojan', deps: { dial: async () => { dialed = true; throw new Error('no'); } } });
+  assert.equal(dialed, false);
+});
+
+test('v1.4.1: ProxyIP rescue parses bracketed and bare IPv6 (net.js)', async () => {
+  const dial = async (h, p) => {
+    if (h === 'example.com') throw new Error('blocked');
+    return [h, p];
+  };
+  assert.deepEqual(await dialOutbound('example.com', 443, { proxyIP: '[2001:db8::1]:2408', nat64: false }, { dial }), ['2001:db8::1', 2408]);
+  assert.deepEqual(await dialOutbound('example.com', 443, { proxyIP: '2001:db8::2', nat64: false }, { dial }), ['2001:db8::2', 443]);
+  assert.deepEqual(await dialOutbound('example.com', 443, { proxyIP: '198.51.100.7:8443', nat64: false }, { dial }), ['198.51.100.7', 8443]);
+});
+
+test('v1.4.1: UDP relay DoH uses the configured upstream, not hardcoded cloudflare-dns.com', async () => {
+  let gotUrl = null;
+  const fetchFn = async (url) => { gotUrl = url; return { ok: true, arrayBuffer: async () => new Uint8Array([9, 9]).buffer }; };
+  const out = await dohExchange(new Uint8Array([1, 2, 3]), fetchFn, 'https://dns.example.com/dns-query');
+  assert.equal(gotUrl, 'https://dns.example.com/dns-query');
+  assert.deepEqual([...out], [9, 9]);
+  await dohExchange(new Uint8Array([1]), fetchFn);
+  assert.equal(gotUrl, 'https://cloudflare-dns.com/dns-query');
+});
+
+test('v1.4.1: DoH route caps bodies, forces content-type, turns upstream failures into 502', async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    // Happy path: the upstream content-type is NOT copied verbatim.
+    globalThis.fetch = async () => new Response(new Uint8Array([0, 1]), { status: 200, headers: { 'content-type': 'text/html' } });
+    let req = new Request('http://localhost/sp/dns-query', { method: 'POST', body: new Uint8Array([1, 2, 3]) });
+    let res = await handleDoh(req, { dohUpstream: 'https://dns.example.com/dns-query', lang: 'en' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'application/dns-message');
+    // Oversized POST body -> 413.
+    req = new Request('http://localhost/sp/dns-query', { method: 'POST', body: new Uint8Array(70000) });
+    res = await handleDoh(req, { dohUpstream: 'https://dns.example.com/dns-query', lang: 'en' });
+    assert.equal(res.status, 413);
+    // Upstream throwing -> 502, not an uncaught Worker 500.
+    globalThis.fetch = async () => { throw new Error('upstream down'); };
+    req = new Request('http://localhost/sp/dns-query', { method: 'POST', body: new Uint8Array([1]) });
+    res = await handleDoh(req, { dohUpstream: 'https://dns.example.com/dns-query', lang: 'en' });
+    assert.equal(res.status, 502);
+  } finally { globalThis.fetch = origFetch; }
 });

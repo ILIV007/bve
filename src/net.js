@@ -3,6 +3,7 @@
 // The sockets module is imported lazily so unit tests can inject a dialer.
 // Agent: Rick
 import { ipv4ToBytes } from './util.js';
+import { parseCleanIPList } from './config.js';
 
 let cachedConnect = null;
 export async function defaultDial(hostname, port) {
@@ -42,11 +43,14 @@ export async function dialOutbound(host, port, cfg = {}, deps = {}) {
   } catch (directErr) {
     // Rescue 1: ProxyIP — dial the configured proxy IP instead; the proxy
     // terminates the same protocol stream (BPB-style rescue path).
+    // v1.4.1: parsed with the same parser as clean IPs, so bracketed
+    // IPv6 ([2001:db8::1]:port) and bare IPv6 literals work. The old
+    // split(':') dialled a truncated host for any IPv6 proxyIP.
     if (cfg.proxyIP) {
-      const [pHost, pPort] = String(cfg.proxyIP).includes(':') && !String(cfg.proxyIP).startsWith('[')
-        ? [String(cfg.proxyIP).split(':')[0], Number(String(cfg.proxyIP).split(':')[1]) || port]
-        : [cfg.proxyIP, port];
-      try { return await dial(pHost, pPort); } catch { /* fall through */ }
+      const entry = parseCleanIPList(String(cfg.proxyIP))[0];
+      if (entry) {
+        try { return await dial(entry.address, entry.port || port); } catch { /* fall through */ }
+      }
     }
     // Rescue 2: NAT64 — for IPv4 literals directly, for domains via A record.
     if (cfg.nat64 !== false) {

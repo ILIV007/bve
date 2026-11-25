@@ -44,7 +44,11 @@ export async function cf(token, method, path, body, isForm = false) {
   try { json = JSON.parse(text); } catch { json = { success: false, errors: [{ message: text.slice(0, 300) }] }; }
   if (!res.ok || json.success === false) {
     const msg = (json.errors || []).map((e) => e.message).join('; ') || `HTTP ${res.status}`;
-    throw new Error(`Cloudflare API ${method} ${path.split('?')[0]}: ${msg}`);
+    const err = new Error(`Cloudflare API ${method} ${path.split('?')[0]}: ${msg}`);
+    // v1.4.1: callers need the status to tell "not found" (swallow) from
+    // a real failure (rethrow) — e.g. findOrCreateProject's GET.
+    err.status = res.status;
+    throw err;
   }
   return json.result;
 }
@@ -79,8 +83,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function ensureKv(token, accountId, log) {
   log('Ensuring KV namespace BVE_STORE…');
-  const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
-  let ns = (namespaces || []).find((n) => n.title === KV_TITLE);
+  // v1.4.1: the list is paginated (100/page) — a BVE_STORE past the
+  // first page used to be missed and duplicated.
+  let ns = null;
+  for (let page = 1; ; page++) {
+    const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100&page=${page}`);
+    const list = namespaces || [];
+    ns = list.find((n) => n.title === KV_TITLE);
+    if (ns || list.length < 100) break;
+  }
   if (!ns) ns = await cf(token, 'POST', `/accounts/${accountId}/storage/kv/namespaces`, { title: KV_TITLE });
   return ns.id;
 }
@@ -89,16 +100,36 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   log('Reading existing config (update mode keeps your credentials)…');
   // KV value reads return the raw value body (no {result} envelope), so
   // this must be a raw fetch — the generic cf() helper would lose it.
+  // v1.4.1 (M3): a 404 means "no config yet — seed one". Anything else
+  // going wrong here (network failure, non-JSON body, corrupt value)
+  // must NEVER be treated as "no config": the old catch-all set
+  // cfg=null and the fresh-install branch below then PUT a brand-new
+  // config over a good one (new secure path, UUID and secrets, all
+  // settings lost). Throw instead — the install fails loudly and the
+  // stored config survives.
   let cfg = null;
+  let res;
   try {
-    const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+    res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
       headers: { authorization: `Bearer ${token}` },
     });
-    if (res.ok) {
-      const parsed = JSON.parse(await res.text());
-      if (parsed && parsed.securePath) cfg = parsed;
+  } catch (e) {
+    throw new Error('Could not read the existing config from BVE_STORE (' + (e && e.message ? e.message : e) + ') — refusing to overwrite it. Check the network/token and retry.');
+  }
+  if (res.status === 404) {
+    cfg = null; // no config stored yet — seed below
+  } else if (!res.ok) {
+    throw new Error('Could not read the existing config from BVE_STORE (HTTP ' + res.status + ') — refusing to overwrite it.');
+  } else {
+    let parsed;
+    try {
+      parsed = JSON.parse(await res.text());
+    } catch {
+      throw new Error('The config stored in BVE_STORE is not valid JSON — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
     }
-  } catch { cfg = null; }
+    if (parsed && parsed.securePath) cfg = parsed;
+    else throw new Error('The config stored in BVE_STORE is corrupt (no securePath) — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
+  }
   let adminPassword = null;
   let existed = false;
   if (!cfg) {
@@ -205,29 +236,19 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
     await cf(token, 'POST', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/subdomain`, { enabled: true, previews_enabled: false });
   };
 
+  // v1.4.1 (C1): claim the subdomain FIRST. The route-enable POST
+  // below needs a subdomain to exist, and fresh accounts have none —
+  // the old order (upload → enable → subdomain) died at the enable
+  // step on every fresh-account install.
+  const subdomain = await ensureSubdomain(token, accountId, accountName, log);
+  const host = `${PANEL_SCRIPT}.${subdomain}.workers.dev`;
+  const panelUrl = `https://${host}/${cfg.securePath}/`;
+
   log('Uploading Worker script “bve”…');
   await uploadScript();
 
   log('Enabling workers.dev subdomain route…');
   await enableRoute();
-
-  // Weekly cron for the panel's opt-in auto-update (v1.3.0). Failure is
-  // not fatal: manual updates in the panel keep working without it.
-  // v1.4.0 (B1): the body is a BARE ARRAY of {cron} — the old
-  // {schedules:[...]} wrapper made Cloudflare answer "Could not parse
-  // request body" and the cron was never set. Verify with a GET after.
-  try {
-    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`, [{ cron: '17 4 * * 1' }]);
-    const current = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`);
-    const crons = (current && current.schedules ? current.schedules : current || []).map((s) => s.cron);
-    if (crons.includes('17 4 * * 1')) log('Auto-update schedule set + verified (weekly, Mondays 04:17 UTC — off until enabled in the panel).');
-    else log('Auto-update schedule sent but not confirmed on re-read — manual updates still work.');
-  } catch (e) {
-    log('Could not set the auto-update schedule (' + e.message + ') — manual updates still work.');
-  }
-  const subdomain = await ensureSubdomain(token, accountId, accountName, log);
-  const host = `${PANEL_SCRIPT}.${subdomain}.workers.dev`;
-  const panelUrl = `https://${host}/${cfg.securePath}/`;
 
   // Self-heal: on the Rev.5 host account, a script's FIRST upload twice
   // landed in a state where every route threw error 1101 (identical
@@ -260,6 +281,34 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
     probeStatus = await probePatiently('Panel after recreate');
     log('Panel probe after recreate: HTTP ' + probeStatus + '.');
   }
+
+  // Weekly cron for the panel's opt-in auto-update (v1.3.0). Failure is
+  // not fatal: manual updates in the panel keep working without it.
+  // v1.4.0 (B1): the body is a BARE ARRAY of {cron} — the old
+  // {schedules:[...]} wrapper made Cloudflare answer "Could not parse
+  // request body" and the cron was never set. Verify with a GET after.
+  // v1.4.1 (C2): this runs AFTER the probe/heal block, not before it —
+  // the recreate above used to run after the schedules PUT, so a healed
+  // install silently lost its auto-update cron. Schedules are applied
+  // last, so they survive a recreate.
+  let schedulesPutOk = false;
+  try {
+    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`, [{ cron: '17 4 * * 1' }]);
+    schedulesPutOk = true;
+  } catch (e) {
+    log('Could not set the auto-update schedule (' + e.message + ') — manual updates still work.');
+  }
+  if (schedulesPutOk) {
+    try {
+      const current = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`);
+      const crons = (current && current.schedules ? current.schedules : current || []).map((s) => s.cron);
+      if (crons.includes('17 4 * * 1')) log('Auto-update schedule set + verified (weekly, Mondays 04:17 UTC — off until enabled in the panel).');
+      else log('Auto-update schedule sent but not confirmed on re-read — manual updates still work.');
+    } catch (e) {
+      // v1.4.1: a GET failure is not a PUT failure — say which step failed.
+      log('Could not verify the auto-update schedule (' + e.message + ') — the schedule may still be set; manual updates still work.');
+    }
+  }
   return { panelUrl, probeStatus };
 }
 
@@ -288,7 +337,13 @@ async function findOrCreateProject(token, accountId, nsId, log) {
       await cf(token, 'PATCH', `${base}/${existing.name}`, { deployment_configs: { production: pagesBindingConfig(nsId) } });
       return existing;
     }
-  } catch { /* not there yet — create it below */ }
+  } catch (e) {
+    // v1.4.1: only a 404 means "not there yet". Any other failure (a
+    // 403/permission error, a network error, a failed PATCH) used to be
+    // swallowed here and misreported as a missing project.
+    const notFound = (e && e.status === 404) || /not found|8000002/i.test((e && e.message) || '');
+    if (!notFound) throw e;
+  }
   const create = async (name) => cf(token, 'POST', base, {
     name, production_branch: 'main',
     deployment_configs: { production: pagesBindingConfig(nsId) },
@@ -298,6 +353,12 @@ async function findOrCreateProject(token, accountId, nsId, log) {
     log(`Pages project “${created.name}” created with the BVE_STORE binding.`);
     return created;
   } catch (e) {
+    // v1.4.1: only a NAME COLLISION falls back to a suffixed name.
+    // Any other create failure (403, quota, bad request, network)
+    // used to be misreported as "name unavailable" and retried with a
+    // new name, masking the real cause — surface it instead.
+    const isCollision = (e && e.status === 409) || /already exists|already taken|duplicate|name[^.]{0,40}(taken|unavailable|in use)/i.test((e && e.message) || '');
+    if (!isCollision) throw e;
     // pages.dev subdomains are globally unique; if plain “bve” is taken
     // by someone else, fall back to a suffixed project name.
     const fallback = `${PAGES_PROJECT}-${randomToken(4).toLowerCase()}`;
@@ -324,7 +385,11 @@ async function deployPages(token, accountId, nsId, cfg, panelCode, log) {
   await uploadDeployment();
 
   const fresh = await cf(token, 'GET', base);
-  const subdomain = (fresh && fresh.subdomain) || `${projectName}.pages.dev`;
+  // v1.4.1: the API is expected to return a full host
+  // ("bve.pages.dev"), but if it ever returns a bare name ("bve") the
+  // panel URL would become https://bve/... — append the suffix.
+  let subdomain = (fresh && fresh.subdomain) || `${projectName}.pages.dev`;
+  if (!subdomain.includes('.')) subdomain += '.pages.dev';
   const panelUrl = `https://${subdomain}/${cfg.securePath}/`;
   log(`Panel address: ${panelUrl}`);
 
@@ -370,17 +435,32 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
   const deployed = target === 'pages'
     ? await deployPages(token, accountId, nsId, cfg, panelCode, log)
     : await deployWorker(token, accountId, nsId, cfg, panelCode, log, opts && opts.accountName);
+  // v1.4.1 (M1): a 404/403/401 (or a 500 that survived the heal) used
+  // to fall through and report success for a panel that never answers.
+  // Fail loudly instead — and do NOT mark the install complete, so a
+  // retry takes the lost-password path (B3) rather than claiming
+  // "credentials unchanged".
+  if (deployed.probeStatus !== 200 && deployed.probeStatus !== 302) {
+    throw new Error(`Panel did not answer after install (final probe: HTTP ${deployed.probeStatus} at ${deployed.panelUrl}) — the code was uploaded, but the panel never came up. Check the Cloudflare dashboard; re-running the wizard retries the install without losing your settings.`);
+  }
+  let deployChanged = false;
   if (target === 'pages') {
     log('Note: Pages has no cron triggers — auto-update stays manual in the panel (Update card).');
     // findOrCreateProject may have fallen back to a suffixed name;
     // keep the panel's recorded deploy target truthful.
     if (deployed.project && cfg.deploy.project !== deployed.project) {
       cfg.deploy.project = deployed.project;
+      deployChanged = true;
     }
   }
   // v1.4.0 (B3): mark the install complete ONLY now, at the very end —
   // a config without this flag means a previous run died mid-install.
-  if (!cfg.installCompleted) {
+  // v1.4.1 (M2): persist whenever the deploy target changed, even on a
+  // completed update install — the old `!cfg.installCompleted` guard
+  // dropped the fallback-name correction, leaving the panel's recorded
+  // target as "bve" while the real project was bve-xxxx (breaking
+  // in-panel self-update).
+  if (!cfg.installCompleted || deployChanged) {
     cfg.installCompleted = true;
     await putConfig(token, accountId, nsId, cfg);
   }
@@ -393,8 +473,16 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
 // returns the new plaintext once, for update installs that lost it.
 export async function resetAdminPassword(token, accountId, log = () => {}) {
   await assertToken(token);
-  const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
-  const ns = (namespaces || []).find((n) => n.title === KV_TITLE);
+  // v1.4.1: the list is paginated (100/page), like ensureKv above — a
+  // BVE_STORE past the first page used to be missed by the single call
+  // here and misreported as "no namespace, run the install first".
+  let ns = null;
+  for (let page = 1; ; page++) {
+    const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100&page=${page}`);
+    const list = namespaces || [];
+    ns = list.find((n) => n.title === KV_TITLE);
+    if (ns || list.length < 100) break;
+  }
   if (!ns) throw new Error('No BVE_STORE KV namespace on this account — run the install first.');
   let cfg = null;
   try {

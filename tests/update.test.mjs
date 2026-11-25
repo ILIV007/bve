@@ -5,10 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { parseVersion, isNewer, fetchManifest, applyUpdate, runAutoUpdate } from '../src/update.js';
+import { createHash } from 'node:crypto';
+import { parseVersion, isNewer, fetchManifest, fetchBundleCode, resolveBundleUrl, applyUpdate, runAutoUpdate } from '../src/update.js';
 import { VERSION } from '../src/config.js';
 
 const BUNDLE_CODE = '// fake panel bundle ' + 'x'.repeat(2000);
+const BUNDLE_SHA256 = createHash('sha256').update(BUNDLE_CODE).digest('hex');
 const B64 = Buffer.from(gzipSync(Buffer.from(BUNDLE_CODE))).toString('base64');
 
 test('version compare is strict and upgrade-only', () => {
@@ -25,13 +27,13 @@ test('version compare is strict and upgrade-only', () => {
   assert.equal(isNewer('1.3.1', 'junk'), false);
 });
 
-function mockFetch({ manifestVersion = '9.9.9', failAt = null } = {}) {
+function mockFetch({ manifestVersion = '9.9.9', failAt = null, manifest = null } = {}) {
   const calls = [];
   const fn = async (url, init = {}) => {
     const u = String(url);
     calls.push({ url: u, method: init.method || 'GET', body: init.body });
     if (failAt && u.includes(failAt)) throw new Error('network down');
-    if (u.endsWith('/releases/latest.json')) return { ok: true, json: async () => ({ name: 'bve', version: manifestVersion, bundle: '/releases/panel.b64' }) };
+    if (u.endsWith('/releases/latest.json')) return { ok: true, json: async () => manifest || ({ name: 'bve', version: manifestVersion, bundle: '/releases/panel.b64', bundleSha256: BUNDLE_SHA256 }) };
     if (u.endsWith('/releases/panel.b64')) return { ok: true, text: async () => B64 };
     if (u.includes('api.cloudflare.com')) return { ok: true, text: async () => JSON.stringify({ success: true, result: {} }) };
     throw new Error('unexpected url ' + u);
@@ -89,6 +91,40 @@ test('applyUpdate: failures abort before any upload (running version untouched)'
 test('fetchManifest rejects malformed manifests', async () => {
   await assert.rejects(() => fetchManifest(async () => ({ ok: true, json: async () => ({ version: 'x' }) })), /malformed/);
   await assert.rejects(() => fetchManifest(async () => ({ ok: false, status: 500 })), /HTTP 500/);
+  // v1.4.1 (M10): a manifest without the bundle hash is malformed.
+  await assert.rejects(() => fetchManifest(async () => ({ ok: true, json: async () => ({ version: '9.9.9', bundle: '/releases/panel.b64' }) })), /malformed/);
+  await assert.rejects(() => fetchManifest(async () => ({ ok: true, json: async () => ({ version: '9.9.9', bundle: '/releases/panel.b64', bundleSha256: 'not-a-hash' }) })), /malformed/);
+});
+
+test('applyUpdate rejects a tampered bundle: hash mismatch aborts before upload (M10)', async () => {
+  const f = mockFetch({ manifest: { name: 'bve', version: '9.9.9', bundle: '/releases/panel.b64', bundleSha256: '0'.repeat(64) } });
+  await assert.rejects(() => applyUpdate(baseCfg(), f), /hash mismatch/);
+  assert.equal(f.calls.some((c) => c.url.includes('api.cloudflare.com')), false, 'no upload after a failed hash check');
+});
+
+test('applyUpdate rejects http:// and cross-origin bundle URLs (M10)', async () => {
+  const http = mockFetch({ manifest: { name: 'bve', version: '9.9.9', bundle: 'http://evil.example/panel.b64', bundleSha256: BUNDLE_SHA256 } });
+  await assert.rejects(() => applyUpdate(baseCfg(), http), /must use https/);
+  assert.equal(http.calls.some((c) => c.url.includes('api.cloudflare.com')), false);
+  const xorig = mockFetch({ manifest: { name: 'bve', version: '9.9.9', bundle: 'https://evil.example/panel.b64', bundleSha256: BUNDLE_SHA256 } });
+  await assert.rejects(() => applyUpdate(baseCfg(), xorig), /same-origin/);
+  assert.equal(xorig.calls.some((c) => c.url.includes('api.cloudflare.com')), false);
+  assert.throws(() => resolveBundleUrl({ bundle: 'releases/panel.b64' }, 'https://bve-wizard.ilibve.workers.dev'), /absolute path or https URL/);
+});
+
+test('applyUpdate accepts a same-origin absolute https bundle URL (M10)', async () => {
+  const f = mockFetch({ manifest: { name: 'bve', version: '9.9.9', bundle: 'https://bve-wizard.ilibve.workers.dev/releases/panel.b64', bundleSha256: BUNDLE_SHA256 } });
+  const r = await applyUpdate(baseCfg(), f);
+  assert.equal(r.updated, true);
+  assert.equal(r.to, '9.9.9');
+});
+
+test('fetchBundleCode verifies the hash when one is given (M10)', async () => {
+  const okFetch = async () => ({ ok: true, text: async () => B64 });
+  assert.equal(await fetchBundleCode(okFetch, 'https://x/releases/panel.b64', BUNDLE_SHA256), BUNDLE_CODE);
+  await assert.rejects(() => fetchBundleCode(okFetch, 'https://x/releases/panel.b64', 'f'.repeat(64)), /hash mismatch/);
+  // No expected hash: legacy behaviour (length check only) still works.
+  assert.equal(await fetchBundleCode(okFetch, 'https://x/releases/panel.b64'), BUNDLE_CODE);
 });
 
 test('runAutoUpdate: toggle off / no token are clean skips; on applies', async () => {

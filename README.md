@@ -9,7 +9,7 @@ Cloudflare account: no custom domain, no second host, nothing extra.
 > Open the wizard, paste your own Cloudflare API token, pick **Worker**
 > or **Pages**, and watch the live terminal install your panel.
 
-**Current version: 1.4.0** — see `CHANGELOG.md` for the full record and
+**Current version: 1.4.1** — see `CHANGELOG.md` for the full record and
 `PLAN.md` for the plan. Agent: Rick.
 
 > 🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
@@ -32,8 +32,11 @@ Cloudflare account: no custom domain, no second host, nothing extra.
   token check, KV, config, upload, probe — as compact terminal lines
   while they happen, with a progress bar tied to the events. Nothing
   is simulated.
-- **Quick token link:** a one-click path to Cloudflare's token page
-  with a 3-line guide to the exact template/permissions.
+- **Quick token link:** a one-click, ready-made Cloudflare
+  token-template URL — permissions (`workers_scripts:edit`,
+  `workers_kv_storage:edit`, `page:edit`), `accountId=*`, name
+  `bve-wizard` pre-filled; you only narrow Account Resources to your
+  one account and click Create Token.
 
 ## The panel
 
@@ -46,7 +49,7 @@ Cloudflare account: no custom domain, no second host, nothing extra.
   Enhanced, ECH, Rescue) is an accordion, and a **Raw subscription**
   card at the top gives you the one link to paste into your client.
 - **Clients tab:** recommended apps per platform, each linked to its
-  official GitHub repo.
+  official GitHub repo or App Store listing, as applicable.
 - **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm)
   over WebSocket, XHTTP and gRPC. TLS port ladder
   443/8443/2053/2083/2087/2096 (+ plain 80/8080).

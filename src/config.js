@@ -3,7 +3,7 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
 export const KV_KEY = 'config';
 // The hosted wizard doubles as the public update source (the GitHub
 // repo is private): panels fetch the release manifest + bundle from it.
@@ -78,6 +78,9 @@ export function defaultConfig() {
     botSecret: '',
     botChatId: null,
     botUsername: '',
+    // v1.4.1 — chats the bot has already refused once (stranger-reply
+    // policy in bot.js). Bounded to 200 entries, oldest evicted first.
+    botRepliedChats: [],
     // v1.3.0 — subscription config count + the owner's own measured
     // clean-IP ranking (browser speed test in the Clean IP tab).
     subCount: SUB_COUNT_DEFAULT,
@@ -98,7 +101,7 @@ export function defaultConfig() {
 // touching any secret or user setting already present.
 export function applyDefaults(cfg) {
   const d = defaultConfig();
-  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted']) {
+  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
   }
   return cfg;
@@ -114,8 +117,13 @@ export async function loadConfig(env, force = false) {
   return cache.value;
 }
 export async function saveConfig(env, cfg) {
-  cache = { value: cfg, at: Date.now() };
+  // v1.4.1: the KV put happens BEFORE the in-memory cache is updated —
+  // a failed put used to leave the cache ahead of KV. Note the cache is
+  // still per-isolate: other isolates keep serving the previous config
+  // for up to the 30s loadConfig TTL. That cross-isolate staleness is
+  // inherent to the cache, not something a save can fix.
   await env.BVE_STORE.put(KV_KEY, JSON.stringify(cfg));
+  cache = { value: cfg, at: Date.now() };
 }
 export function invalidateConfigCache() { cache = { value: null, at: 0 }; }
 

@@ -20,7 +20,8 @@ Agent: Rick
 
 ## Decisions taken by Rick (delegated by wolf, 2026-11-20)
 - **Clean-room build** — BPB (GPL-3.0) and edgetunnel (GPL-2.0) are design references only; no fork, no copied code. Avoids BPB's fragment bug and Edge's trust costs by construction.
-- **UI: English by default + Persian (RTL) toggle** in panel settings.
+- **UI: 9 languages (en, fa, ar, ru, zh, es, tr, de, fr)** — English
+  by default, persisted in the panel config; fa/ar render RTL.
 - **Telegram bot: SHIPPED in v1.3.0** (wolf cancelled the deferral mid-task, 2026-11-20) — BPB-style: token in panel Settings, webhook on the panel's own secure path, first /start binds the owner, bot delivers subscription links. The 80% usage monitor remains future work.
 - References on disk: ~/workspace/repos/external-check/ (BPB-Worker-Panel, edgetunnel, patterniha-*, network-checker, proxy-builder, v2ray-config-modifier, protonvpn-android).
 

@@ -2,6 +2,115 @@
 
 Agent: Rick
 
+## v1.4.1 — 2026-11-25 (full-checkup bugfixes)
+
+Bugfix release for everything the 2026-11-25 full checkup of v1.4.0
+found. No new features, no architecture changes. The checkup's
+verdict was that v1.4.0 was not shippable as-is: its two headline
+installer fixes did not actually work in the exact scenarios they
+were written for, and the mocks had hidden it. All of it is fixed
+here, with regression tests.
+
+Tests: unit **62/62**, wizard **29/29**, integration **15/15** — 106/106
+green (baselines at v1.4.0: 41/16/9). The wizard mocks that hid C1
+are corrected: the mock now fails the route-enable POST when no
+subdomain exists, and a post-heal schedule state is exercised.
+
+**CRITICAL**
+- **C1 — B2 ordering:** `ensureSubdomain()` now runs **first** in
+  `deployWorker()`, before upload/enable. A fresh-account install no
+  longer dies at the subdomain step (the exact scenario from wolf's
+  own 2026-11-21 logs). Regression test asserts the claim-PUT
+  precedes any enable-POST in the call log.
+- **C2 — self-heal drops the cron:** the schedules PUT + GET-verify
+  moved to **after** the probe/heal block. A 1101 self-heal recreate
+  no longer silently loses the weekly auto-update cron. Regression
+  test asserts schedules survive a heal.
+- **C3 — INSTALL.md token lie:** the doc said the token is "never
+  stored". It is stored — in the panel's own KV in the user's own
+  account (B6). Rewritten honestly: never stored by the wizard,
+  never logged, never sent elsewhere; Update card shows it masked
+  with replace/remove.
+- **C4 — INSTALL.md token template:** §1 replaced with the
+  ready-made token-link flow (pre-filled permissions
+  `workers_scripts:edit`, `workers_kv_storage:edit`, `page:edit`).
+
+**MAJOR**
+- **M1** — install throws when the final probe is not 200/302, and
+  does not mark the install complete; the wizard never reports a
+  dead panel as live.
+- **M2** — `cfg.deploy` persists whenever it changed, so the Pages
+  fallback project name survives completed update installs.
+- **M3** — KV read: 404 seeds; parse/network errors throw. A good
+  config is never overwritten by a reseed.
+- **M4** — account `<option>`s built with `textContent`/`value`,
+  no `innerHTML` (XSS sink closed).
+- **M5** — full `PORT_LADDER_PLAIN` (80/8080/8880/2052/2082/2086/
+  2095) used in the engine, settings, and UI chips.
+- **M6** — Enhanced `fp=unsafe` via `fpFor()` in sing-box and
+  Clash too, not just links/Xray.
+- **M7** — password change/reset rotates `jwtSecret`; sessions
+  issued before the change die immediately.
+- **M8** — login rate limit backed by KV
+  (`ratelimit:login:<minute>:<ip>`, 120 s TTL), so it holds across
+  isolates; in-memory fallback evicts stale entries.
+- **M9** — every response built through a helper spreading
+  `SECURITY_HEADERS` (302s, bot 401, sub/rescue bodies, DoH,
+  XHTTP/gRPC, WS 426, 500s).
+- **M10** — update manifest carries `bundleSha256` (lowercase hex
+  SHA-256 of the decoded bundle code), verified before upload;
+  bundles must be `https://` and same-origin as the manifest
+  base. The wizard `/releases/latest.json` publishes the hash
+  (computed at serve time from the embedded bundle).
+- **M11** — IPv6 clean IPs bracketed in links, quoted in Clash
+  YAML, last-`:` endpoint splitting.
+- **M12** — Rescue accordion closed by default; only Plain opens.
+- **M13** — accordion headings and format labels use
+  `S.plain`/`S.enhanced`/`S.ech` in all 9 languages.
+- **M14** — Clients notes and platform names moved into STRINGS.
+- **M15** — login page gets a language switcher (validated
+  `?lang=` param, short codes only).
+- **M16** — remaining hardcoded UI strings and all panel API
+  error strings moved into STRINGS via `t()` (12 new error keys,
+  172 keys per language, all 9 languages complete).
+- **M17** — INSTALL.md §§2–4 updated for B2/B3/B6; section labels
+  bumped to 1.4.0.
+- **M18** — README Clients wording (GitHub repo *or* App Store
+  listing, as applicable) and token-link description corrected.
+
+**MINOR** — all items from the checkup report: progress-bar
+phase milestones; `findOrCreateProject` rethrows non-404s; Pages
+fallback only on name collision; `.pages.dev` guard; wizard HSTS
++ 308 for non-GET (preserves method/body); non-NDJSON install
+errors surfaced; KV pagination in `ensureKv` and
+`resetAdminPassword`; schedules GET/PUT log wording; `installStream`
+write errors handled; API errors return 4xx; static token-link
+href is the pre-filled URL; SECURE_PATH boundary check; warp/conf
+route order; unknown variant/format 404; subCount defaults to 23;
+SS base64url userinfo; two Warp outbounds (Warp + Warp Pro) in all
+formats; DoH try/catch + body cap + forced content-type +
+`cfg.dohUpstream` threaded through; config cache updated only
+after a successful KV put; constant-time Trojan compare + salt-hex
+validation; ProxyIP IPv6 parsing; `scheduled()` error logging;
+Warp re-register requires `{"force": true}` (UI confirms first);
+bot strangers get at most one reply per chat; dead i18n keys
+used or removed; SFM links to Releases; PLAN 9-languages line;
+FIELD-TEST v1.4.0 section; RTL marks consistent in fa/ar;
+INSTALL version labels; local tags realigned to the GitHub SHAs
+(v1.4.0 → f547e76) and the missing git remote restored.
+
+Correction to the v1.4.0 record: B2 never re-read the subdomain
+after the PUT — the entry said "then re-reads it". Fixed to "uses
+the PUT response as the claimed subdomain".
+
+**Still blocked live work:** both Cloudflare accounts remain
+deactivated (403/9109) pending the Trust & Safety appeal
+(appeal + follow-up sent 2026-11-25 to abusereply@cloudflare.com,
+thread 70302d4908183462; daily mailbox check cron running). So the
+real fresh-account install verification, the wizard redeploy, and
+the host cleanup are still impossible until the accounts are back.
+v1.4.1 ships to GitHub here; the live wizard still serves v1.3.0.
+
 ## v1.4.0 — 2026-11-24 (post-reset: wolf's wizard-test fixes · 9 languages · installer bugs · HTTPS force · ready-made token link · obfuscation)
 
 Wolf tested the wizard himself on 2026-11-21 (real install on the test
@@ -93,7 +202,8 @@ work around it.
    `/workers/subdomain` errors and the installer died after seeding
    config. Now it claims one via **PUT /workers/subdomain** from
    candidates derived from the account name (fallback:
-   `bve-<account-tail>` / `bve-<rand4>`), then re-reads it.
+   `bve-<account-tail>` / `bve-<rand4>`), and uses the PUT response as
+   the claimed subdomain (no separate re-read after the PUT).
 3. **B3 — lost-password trap:** `installCompleted` is now set in the
    KV config **only at the very end** of a successful install. A
    config without the flag means a previous run died mid-install:

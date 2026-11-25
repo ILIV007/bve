@@ -36,11 +36,12 @@ test('connectBot validates the token and sets the webhook under the secure path'
 
 test('disconnectBot deletes the webhook and clears the binding', async () => {
   const tg = mockTg();
-  const cfg = { ...baseCfg(), botChatId: 42, botUsername: 'x' };
+  const cfg = { ...baseCfg(), botChatId: 42, botUsername: 'x', botRepliedChats: [5, 6] };
   await disconnectBot(cfg, tg);
   assert.ok(tg.calls.some((c) => c.method === 'deleteWebhook'));
   assert.equal(cfg.botToken, '');
   assert.equal(cfg.botChatId, null);
+  assert.deepEqual(cfg.botRepliedChats, [], 'disconnect clears the replied-chats list for a fresh bind');
 });
 
 test('subscription message carries all four links', () => {
@@ -83,4 +84,39 @@ test('first /start binds the owner and receives the links; strangers are refused
   // Non-message updates are ignored.
   r = await handleBotUpdate(cfg, 'h', { callback_query: {} }, tg, save);
   assert.equal(r.ignored, true);
+});
+
+test('strangers are answered at most once per chat (v1.4.1)', async () => {
+  const tg = mockTg();
+  const cfg = baseCfg();
+  let saved = null;
+  const save = async (c) => { saved = JSON.parse(JSON.stringify(c)); };
+  const sentCount = () => tg.calls.filter((c) => c.method === 'sendMessage').length;
+
+  // First message from a stranger: the one pointer reply.
+  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5 }, text: 'hello' } }, tg, save);
+  assert.equal(r.unbound, true);
+  assert.equal(r.alreadyReplied, undefined);
+  assert.equal(sentCount(), 1);
+  assert.deepEqual(saved.botRepliedChats, [5]);
+  // Second message from the same chat: silence, no second send.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5 }, text: 'hello again' } }, tg, save);
+  assert.equal(r.unbound, true);
+  assert.equal(r.alreadyReplied, true);
+  assert.equal(sentCount(), 1);
+  // A different stranger still gets its one reply.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 6 }, text: 'hi' } }, tg, save);
+  assert.equal(r.unbound, true);
+  assert.equal(sentCount(), 2);
+
+  // Bind the owner, then a stranger gets one refusal and no more.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/start' } }, tg, save);
+  assert.equal(r.bound, true);
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99 }, text: '/start' } }, tg, save);
+  assert.equal(r.refused, true);
+  const before = sentCount();
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99 }, text: 'spam' } }, tg, save);
+  assert.equal(r.refused, true);
+  assert.equal(r.alreadyReplied, true);
+  assert.equal(sentCount(), before, 'no second refusal is ever sent to the same chat');
 });
