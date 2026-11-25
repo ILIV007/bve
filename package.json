@@ -1,6 +1,6 @@
 {
   "name": "bve",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "description": "bve — personal Cloudflare Worker panel (single-user). Agent: Rick",

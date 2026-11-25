@@ -3,7 +3,7 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 export const KV_KEY = 'config';
 // The hosted wizard doubles as the public update source (the GitHub
 // repo is private): panels fetch the release manifest + bundle from it.
@@ -116,12 +116,42 @@ export async function loadConfig(env, force = false) {
   cache = { value: applyDefaults(JSON.parse(raw)), at: now };
   return cache.value;
 }
-export async function saveConfig(env, cfg) {
+export async function saveConfig(env, cfg, opts = {}) {
   // v1.4.1: the KV put happens BEFORE the in-memory cache is updated —
   // a failed put used to leave the cache ahead of KV. Note the cache is
   // still per-isolate: other isolates keep serving the previous config
   // for up to the 30s loadConfig TTL. That cross-isolate staleness is
   // inherent to the cache, not something a save can fix.
+  //
+  // v1.4.2 (H1): the guard. A stale isolate whose 30s cache still holds
+  // the pre-rotation jwtSecret used to write that old secret back to KV
+  // on any saveConfig, permanently reviving a session the password
+  // change had killed. Approach chosen: a secret-generation check on
+  // save, not a re-read + re-verify of the JWT before every save —
+  // the check lives in this one place, so no call site can forget it,
+  // and it cannot break the settings/password flows (it compares
+  // against the secret the request authenticated with, not the secret
+  // the request is about to write). When opts.expectedJwtSecret is
+  // given, the fresh KV value is re-read (bypassing the cache) and the
+  // save aborts unless KV's jwtSecret still equals the one the request
+  // authenticated against. A password change passes: it authenticated
+  // against the old secret, KV still holds the old secret, and the new
+  // secret is what gets written. Any other save from a stale isolate
+  // after a rotation throws instead of reviving the dead secret. The
+  // caller (index.js) turns the throw into a 401 — the owner just logs
+  // in again. Callers without opts (no JWT auth involved) keep the old
+  // unguarded behaviour.
+  if (opts.expectedJwtSecret !== undefined && env && env.BVE_STORE) {
+    let raw = null;
+    try { raw = await env.BVE_STORE.get(KV_KEY); } catch { raw = null; }
+    if (raw) {
+      let stored = null;
+      try { stored = JSON.parse(raw); } catch { stored = null; }
+      if (stored && typeof stored.jwtSecret === 'string' && stored.jwtSecret !== opts.expectedJwtSecret) {
+        throw new Error('stale config: jwtSecret rotated — refusing to save');
+      }
+    }
+  }
   await env.BVE_STORE.put(KV_KEY, JSON.stringify(cfg));
   cache = { value: cfg, at: Date.now() };
 }

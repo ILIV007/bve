@@ -11,7 +11,7 @@
 //   POST /grpc/<proto>/<service>/Tun   gRPC (Gun) transport
 //   /api/*                        panel API (session required)
 import { loadConfig, saveConfig, parseCleanIPList, cleanIPListToText, cleanIPEntries, validSubCount, VERSION, PORT_LADDER_TLS, PORT_LADDER_PLAIN } from './config.js';
-import { verifyPassword, hashPassword, signJwt, verifyJwt, sessionCookie, clearCookie, readSessionCookie, loginRateLimited, recordLoginFailure, recordLoginSuccess } from './auth.js';
+import { verifyPassword, hashPassword, signJwt, verifyJwt, revokeToken, sessionCookie, clearCookie, readSessionCookie, loginRateLimited, recordLoginFailure, recordLoginSuccess, rateLimited, recordFailure, recordSuccess } from './auth.js';
 import { t, validLang } from './i18n.js';
 import { StreamBuffer, handleProxySession } from './protocols/session.js';
 import { generateLinks, generateXray, generateSingbox, generateClash, subscriptionBody, generateRescueLinks, VARIANTS } from './sub/engine.js';
@@ -19,7 +19,7 @@ import { registerWarp, warpConf } from './warp.js';
 import { loginPage, panelPage } from './ui.js';
 import { qrSvg } from './qr.js';
 import { fetchManifest, isNewer, applyUpdate, runAutoUpdate } from './update.js';
-import { connectBot, disconnectBot, handleBotUpdate } from './bot.js';
+import { connectBot, disconnectBot, handleBotUpdate, generateBindCode } from './bot.js';
 import { b64encodeText, b64decode, concatBytes, dec, uuidv4, randomToken } from './util.js';
 
 const SECURITY_HEADERS = {
@@ -69,11 +69,16 @@ function apiError(lang, e) {
   return msg;
 }
 
-async function isAuthed(request, cfg) {
+async function getAuthPayload(request, cfg, env) {
   const token = readSessionCookie(request);
-  if (!token) return false;
-  const payload = await verifyJwt(token, cfg.jwtSecret);
-  return !!payload && payload.sub === cfg.adminUser;
+  if (!token) return null;
+  // v1.4.2 (L1): the KV store is passed so verifyJwt can check the
+  // logout denylist — a revoked jti returns null here.
+  const payload = await verifyJwt(token, cfg.jwtSecret, env.BVE_STORE);
+  return payload && payload.sub === cfg.adminUser ? payload : null;
+}
+async function isAuthed(request, cfg, env) {
+  return !!(await getAuthPayload(request, cfg, env));
 }
 
 // ---------- transports ----------
@@ -231,7 +236,13 @@ async function handleDoh(request, cfg) {
 export { handleDoh };
 
 // ---------- panel API ----------
-async function handleApi(request, cfg, env, rest) {
+// `auth` carries what the request authenticated with: the jwtSecret in
+// force when the session was verified, and the session id (JWT jti).
+// Every save below goes through `save`, which passes the authenticated
+// secret to saveConfig's v1.4.2 (H1) guard — a stale isolate cannot
+// write a rotated secret back to KV.
+async function handleApi(request, cfg, env, rest, auth = {}) {
+  const save = (c) => saveConfig(env, c, { expectedJwtSecret: auth.expectedJwtSecret });
   const action = rest[0];
   if (action === 'settings' && request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -267,7 +278,7 @@ async function handleApi(request, cfg, env, rest) {
     if (typeof body.lang === 'string' && ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr'].includes(body.lang)) cfg.lang = body.lang;
     if (typeof body.autoUpdate === 'boolean') cfg.autoUpdate = body.autoUpdate;
     if (body.subCount !== undefined) { const v = validSubCount(body.subCount); if (v !== null) cfg.subCount = v; }
-    await saveConfig(env, cfg);
+    await save(cfg);
     return json({ ok: true });
   }
   if (action === 'cleanip-rank' && request.method === 'POST') {
@@ -279,7 +290,7 @@ async function handleApi(request, cfg, env, rest) {
     if (body.clear === true) {
       cfg.cleanIPRanking = null;
       cfg.cleanIPRankedAt = '';
-      await saveConfig(env, cfg);
+      await save(cfg);
       return json({ ok: true, cleared: true });
     }
     const allowed = new Set(cleanIPEntries(cfg).map((e) => e.address));
@@ -297,7 +308,7 @@ async function handleApi(request, cfg, env, rest) {
     results.sort((a, b) => a.ms - b.ms);
     cfg.cleanIPRanking = results;
     cfg.cleanIPRankedAt = new Date().toISOString();
-    await saveConfig(env, cfg);
+    await save(cfg);
     return json({ ok: true, saved: results.length });
   }
   if (action === 'update' && request.method === 'POST') {
@@ -322,13 +333,22 @@ async function handleApi(request, cfg, env, rest) {
       if (typeof body.token === 'string' && body.token.trim()) cfg.botToken = body.token.trim();
       try {
         const r = await connectBot(cfg, new URL(request.url).hostname, fetch);
-        await saveConfig(env, cfg);
-        return json({ ok: true, username: r.username });
+        await save(cfg);
+        return json({ ok: true, username: r.username, bindCode: r.bindCode });
       } catch (e) { return json({ ok: false, error: apiError(cfg.lang, e) }, 502); }
+    }
+    // v1.4.2 (L3): mint a fresh one-time binding code. The owner reads
+    // it from the panel card and sends `/start <code>` to the bot; the
+    // code is never sent to Telegram or logged anywhere.
+    if (body.do === 'bind-code') {
+      if (!cfg.botToken) return json({ ok: false, error: t(cfg.lang, 'errBotTokenMissing') }, 400);
+      const code = generateBindCode(cfg);
+      await save(cfg);
+      return json({ ok: true, code });
     }
     if (body.do === 'disconnect') {
       await disconnectBot(cfg, fetch);
-      await saveConfig(env, cfg);
+      await save(cfg);
       return json({ ok: true });
     }
     return json({ ok: false, error: t(cfg.lang, 'errUnknownBotAction') }, 400);
@@ -336,8 +356,19 @@ async function handleApi(request, cfg, env, rest) {
   if (action === 'password' && request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
     if (!body.next || String(body.next).length < 8) return json({ ok: false, error: t(cfg.lang, 'errPasswordTooShort') }, 400);
+    // v1.4.2 (L2): the same 8/min KV cap as login, reusing the H2
+    // per-attempt mechanism, keyed per session (the JWT jti — a stolen
+    // token can only guess 8 current passwords a minute before it is
+    // locked out of this endpoint, instead of brute-forcing without
+    // limit). Sessions from pre-1.4.2 tokens carry no jti; those share
+    // a per-IP bucket instead. Only actual password guesses count —
+    // the too-short check above does not. A success clears the
+    // attempts (the session dies anyway via the rotation below).
+    const sessionKey = auth.sessionId || 'no-session';
+    if (await rateLimited('password', sessionKey, env.BVE_STORE)) return json({ ok: false, error: t(cfg.lang, 'errTooManyAttempts') }, 429);
     const ok = await verifyPassword(String(body.current || ''), cfg.adminPassSalt, cfg.adminPassHash);
-    if (!ok) return json({ ok: false, error: t(cfg.lang, 'errCurrentPasswordIncorrect') }, 403);
+    if (!ok) { await recordFailure('password', sessionKey, env.BVE_STORE); return json({ ok: false, error: t(cfg.lang, 'errCurrentPasswordIncorrect') }, 403); }
+    await recordSuccess('password', sessionKey, env.BVE_STORE);
     const { salt, hash } = await hashPassword(String(body.next));
     cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
     // v1.4.1 (M7): rotate the JWT secret on password change. JWTs are
@@ -346,9 +377,11 @@ async function handleApi(request, cfg, env, rest) {
     // instead of staying valid for its full 24h. The caller is sent
     // back to the login page on the next request; that is intended.
     // (Note: other isolates may still hold the old secret in their
-    // 30s config cache, so invalidation there lags by up to 30s.)
+    // 30s config cache, so invalidation there lags by up to 30s — but
+    // v1.4.2 (H1) saveConfig guard means a stale isolate can no longer
+    // write the old secret back to KV and revive those sessions.)
     cfg.jwtSecret = randomToken(36);
-    await saveConfig(env, cfg);
+    await save(cfg);
     return json({ ok: true });
   }
   if (action === 'rotate' && request.method === 'POST') {
@@ -357,7 +390,7 @@ async function handleApi(request, cfg, env, rest) {
     else if (body.what === 'trojan') cfg.trojanPassword = randomToken(20);
     else if (body.what === 'ss') cfg.ssPassword = randomToken(20);
     else return json({ ok: false, error: t(cfg.lang, 'errUnknownCredential') }, 400);
-    await saveConfig(env, cfg);
+    await save(cfg);
     return json({ ok: true });
   }
   // Warp config download is checked FIRST: the old order matched the
@@ -380,7 +413,7 @@ async function handleApi(request, cfg, env, rest) {
     if (cfg.warp && body.force !== true) return json({ ok: false, error: t(cfg.lang, 'errWarpAlreadyConfigured') }, 409);
     try {
       cfg.warp = await registerWarp(fetch);
-      await saveConfig(env, cfg);
+      await save(cfg);
       return json({ ok: true });
     } catch (e) { return json({ ok: false, error: apiError(cfg.lang, e) }, 502); }
   }
@@ -403,6 +436,10 @@ export default {
     let cfg;
     try { cfg = await loadConfig(env); } catch { return respond('bve: storage unavailable', 500, { 'content-type': 'text/plain' }); }
     if (!cfg) return html('<h1>bve</h1><p>Not installed yet. Run the wizard to install bve on this account.</p>', 503);
+    // v1.4.2 (H1): the jwtSecret this request's session was verified
+    // against, captured before any handler mutates cfg (the password
+    // change rotates it). handleApi passes it to saveConfig's guard.
+    const authJwtSecret = cfg.jwtSecret;
     const prefix = `/${cfg.securePath}`;
     // v1.4.1: the boundary matters — a bare startsWith(prefix) also
     // matched /<secure>sub, /<secure>login, … as if they were under
@@ -423,7 +460,7 @@ export default {
       if (request.method !== 'POST' || !cfg.botToken || !cfg.botSecret) return notFound();
       if (request.headers.get('x-telegram-bot-api-secret-token') !== cfg.botSecret) return respond('unauthorised', 401, { 'content-type': 'text/plain' });
       const update = await request.json().catch(() => null);
-      if (update) ctx.waitUntil(handleBotUpdate(cfg, host, update, fetch, (c) => saveConfig(env, c)).catch(() => {}));
+      if (update) ctx.waitUntil(handleBotUpdate(cfg, host, update, fetch, (c) => saveConfig(env, c, { expectedJwtSecret: cfg.jwtSecret })).catch(() => {}));
       return json({ ok: true });
     }
 
@@ -491,18 +528,42 @@ export default {
         const token = await signJwt({ sub: cfg.adminUser }, cfg.jwtSecret);
         return respond(null, 302, { location: `${prefix}/`, 'set-cookie': sessionCookie(token) });
       }
-      if (await isAuthed(request, cfg)) return respond(null, 302, { location: `${prefix}/` });
+      if (await isAuthed(request, cfg, env)) return respond(null, 302, { location: `${prefix}/` });
       return html(loginPage(loginCfg));
     }
     if (rest[0] === 'logout') {
+      // v1.4.2 (L1): server-side revocation — the session's jti goes
+      // on the KV denylist (see auth.js revokeToken), so a copied
+      // cookie dies with logout instead of staying usable for up to
+      // 24 h. Only this session is revoked; the owner's other sessions
+      // stay valid. Logout still clears the cookie even if revocation
+      // fails (no token, bad token, or a KV hiccup).
+      const token = readSessionCookie(request);
+      if (token) { try { await revokeToken(token, cfg.jwtSecret, env.BVE_STORE); } catch { /* cookie is still cleared below */ } }
       return respond(null, 302, { location: `${prefix}/login`, 'set-cookie': clearCookie() });
     }
     if (rest[0] === 'api') {
-      if (!(await isAuthed(request, cfg))) return json({ ok: false, error: t(cfg.lang, 'errUnauthorised') }, 401);
-      return handleApi(request, cfg, env, rest.slice(1));
+      const payload = await getAuthPayload(request, cfg, env);
+      if (!payload) return json({ ok: false, error: t(cfg.lang, 'errUnauthorised') }, 401);
+      const ip = request.headers.get('CF-Connecting-IP') || 'local';
+      try {
+        return await handleApi(request, cfg, env, rest.slice(1), {
+          expectedJwtSecret: authJwtSecret,
+          // v1.4.2 (L2): per-session key for the password-change cap.
+          // Pre-1.4.2 tokens carry no jti, so those fall back to a
+          // per-IP bucket for the same endpoint.
+          sessionId: payload.jti || `ip:${ip}`,
+        });
+      } catch (e) {
+        // v1.4.2 (H1): a stale-isolate save was refused — the session
+        // was killed by a rotation elsewhere, so answer 401 (log in
+        // again) instead of an uncaught 500.
+        if (String((e && e.message) || '').startsWith('stale config')) return json({ ok: false, error: t(cfg.lang, 'errUnauthorised') }, 401);
+        throw e;
+      }
     }
     if (rest.length === 0) {
-      if (!(await isAuthed(request, cfg))) return respond(null, 302, { location: `${prefix}/login` });
+      if (!(await isAuthed(request, cfg, env))) return respond(null, 302, { location: `${prefix}/login` });
       const page = html(panelPage({ ...cfg, version: VERSION }, host));
       // The Clean-IP speed test times TLS handshakes to the owner's own
       // candidate IPs from their browser — allow exactly those origins

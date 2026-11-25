@@ -5,17 +5,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { verifyToken, install, decodePanelCode, API } from '../wizard-hosted/installer.js';
-import worker from '../wizard-hosted/index.js';
+import { verifyToken, install, resetAdminPassword, decodePanelCode, API } from '../wizard-hosted/installer.js';
+import worker, { __resetApiRateLimits } from '../wizard-hosted/index.js';
 import { verifyPassword } from '../src/auth.js';
 
 const TOKEN = 'TESTTOKEN-123456';
 const PANEL_SRC = '/* panel bundle marker */ export default { fetch() {} };';
 const PANEL_CODE = gzipSync(Buffer.from(PANEL_SRC, 'utf8')).toString('base64');
 
-function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, panelDownTimes = 0, panelDownAlways = false, noSubdomain = false, pagesDownAlways = false, kvPaginate = false, configGetRaw = undefined, pagesCreateTaken = false, pagesCreateFails = null, pagesCreateStatus = 403, pagesGetFails = null, pagesGetStatus = 403, pagesBareSubdomain = false, verifyFails = false } = {}) {
+function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, panelDownTimes = 0, panelDownAlways = false, noSubdomain = false, pagesDownAlways = false, kvPaginate = false, configGetRaw = undefined, pagesCreateTaken = false, pagesCreateFails = null, pagesCreateStatus = 403, pagesGetFails = null, pagesGetStatus = 403, pagesBareSubdomain = false, verifyFails = false, slowProbeMs = 0, tamperConfigOnScriptPut = null } = {}) {
   const calls = [];
-  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, panelDownTimes, panelDownAlways, noSubdomain, pagesDownAlways, kvPaginate, configGetRaw, pagesCreateTaken, pagesCreateFails, pagesCreateStatus, pagesGetFails, pagesGetStatus, pagesBareSubdomain, verifyFails, schedules: null, subdomainCreated: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
+  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, panelDownTimes, panelDownAlways, noSubdomain, pagesDownAlways, kvPaginate, configGetRaw, pagesCreateTaken, pagesCreateFails, pagesCreateStatus, pagesGetFails, pagesGetStatus, pagesBareSubdomain, verifyFails, slowProbeMs, tamperConfigOnScriptPut, schedules: null, subdomainCreated: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
   const ok = (result) => new Response(JSON.stringify({ success: true, result, errors: [], messages: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
@@ -24,6 +24,9 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       // Panel self-check probe: must NEVER carry the visitor token.
       assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
       const n = ++store.probes;
+      // v1.4.2 (L6): a slow probe keeps an install in flight long
+      // enough for a concurrent-install test to observe it.
+      if (store.slowProbeMs) await new Promise((r) => setTimeout(r, store.slowProbeMs));
       const down = (store.panelDownUntilRecreate && !store.recreated) || (store.panelDownTimes && n <= store.panelDownTimes) || store.panelDownAlways;
       return new Response(down ? 'error code: 1101' : '<html>login</html>', { status: down ? 500 : 200 });
     }
@@ -59,6 +62,10 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
     if (path === '/accounts/acc1/workers/scripts/bve' && opts.method === 'PUT') {
       store.scriptPuts++;
       if (store.deleted) store.recreated = true;
+      // v1.4.2 (L6): simulate a concurrent writer (e.g. a password
+      // reset) changing the stored config mid-install, after the seed
+      // PUT and before the install's final PUT.
+      if (store.tamperConfigOnScriptPut && store.config) Object.assign(store.config, store.tamperConfigOnScriptPut);
       const meta = opts.body.get('metadata');
       store.scriptMeta = JSON.parse(await meta.text());
       store.scriptCode = await opts.body.get('worker.js').text();
@@ -106,6 +113,9 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       }
       if (tail.length === 0 && opts.method === 'PATCH') { store.pagesPatch = JSON.parse(opts.body); return ok({ name: projName, subdomain: projName + '.pages.dev' }); }
       if (tail.join('/') === 'deployments' && opts.method === 'POST') {
+        // v1.4.2 (L6): same mid-install tamper hook as the Worker
+        // script PUT above, for the Pages deploy path.
+        if (store.tamperConfigOnScriptPut && store.config) Object.assign(store.config, store.tamperConfigOnScriptPut);
         store.pagesDeployment = { manifest: opts.body.get('manifest'), code: await opts.body.get('_worker.js').text() };
         return ok({ id: 'dep1' });
       }
@@ -511,4 +521,158 @@ test('wizard worker: API errors return 4xx, not 200', async () => {
   }));
   assert.equal(noAcct.status, 400);
   assert.equal((await noAcct.json()).error, 'account required');
+});
+
+// ---- v1.4.2 ----
+
+test('wizard: password reset through the wizard rotates the JWT secret (H3)', async () => {
+  const mock = makeCfMock();
+  await withMock(mock, async () => {
+    await install(TOKEN, 'acc1', { adminUser: 'admin', adminPassword: '' }, PANEL_CODE, () => {});
+    const before = mock.store.config.jwtSecret;
+    assert.ok(before && before.length >= 30, 'seeded secret present');
+    const r = await resetAdminPassword(TOKEN, 'acc1');
+    assert.ok(r.adminPassword && r.adminPassword.length >= 10);
+    assert.ok(await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+    assert.notEqual(mock.store.config.jwtSecret, before, 'jwtSecret rotated so pre-reset sessions die');
+    assert.ok(mock.store.config.jwtSecret && mock.store.config.jwtSecret.length >= 30);
+  });
+});
+
+test('wizard: incomplete-install password regeneration also rotates the JWT secret (H3)', async () => {
+  const existing = { securePath: 'unfinished12345678', jwtSecret: 'old-secret', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u' };
+  const mock = makeCfMock({ existingConfig: existing });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
+  assert.ok(r.adminPassword && r.adminPassword.length >= 10);
+  assert.notEqual(mock.store.config.jwtSecret, 'old-secret', 'B3 regeneration rotates jwtSecret (H3)');
+  assert.ok(await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+});
+
+test('wizard worker: /api/verify is rate-limited per IP (L5)', async () => {
+  const mock = makeCfMock();
+  await withMock(mock, async () => {
+    __resetApiRateLimits();
+    const ip = '203.0.113.10';
+    const call = (cfIp) => worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': cfIp },
+      body: JSON.stringify({ token: TOKEN }),
+    }));
+    for (let i = 0; i < 10; i++) {
+      const res = await call(ip);
+      assert.equal(res.status, 200, 'verify #' + (i + 1) + ' allowed');
+      await res.json();
+    }
+    const limited = await call(ip);
+    assert.equal(limited.status, 429);
+    assert.match((await limited.json()).error, /too many requests/);
+    // A different IP is unaffected by the first IP's limit.
+    const other = await call('203.0.113.99');
+    assert.equal(other.status, 200);
+    await other.json();
+  });
+});
+
+test('wizard worker: /api/install is rate-limited per IP (L5)', async () => {
+  const mock = makeCfMock();
+  await withMock(mock, async () => {
+    __resetApiRateLimits();
+    const ip = '203.0.113.11';
+    const call = () => worker.fetch(new Request('https://bve-wizard.example/api/install', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ token: TOKEN, accountId: 'acc1', adminUser: 'admin', adminPassword: '' }),
+    }));
+    for (let i = 0; i < 3; i++) {
+      const res = await call();
+      assert.match(res.headers.get('content-type'), /ndjson/, 'install #' + (i + 1) + ' allowed');
+      const events = await readNdjson(res);
+      assert.ok(events.find((e) => e.type === 'result' && e.ok), 'install #' + (i + 1) + ' completed');
+    }
+    const limited = await call();
+    assert.equal(limited.status, 429);
+    assert.match((await limited.json()).error, /too many requests/);
+  });
+});
+
+test('wizard worker: oversized /api bodies are rejected before parsing (L5)', async () => {
+  __resetApiRateLimits();
+  const ip = '203.0.113.12';
+  const big = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+    body: JSON.stringify({ token: 'x'.repeat(20000) }),
+  }));
+  assert.equal(big.status, 413);
+  assert.match((await big.json()).error, /too large/);
+  // Malformed JSON is still a 400, not a 413.
+  const bad = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+    body: '{not json',
+  }));
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error, 'invalid JSON body');
+});
+
+test('wizard: concurrent installs for the same account are refused (L6)', async () => {
+  const mock = makeCfMock({ slowProbeMs: 200 });
+  await withMock(mock, async () => {
+    const p1 = install(TOKEN, 'acc1', {}, PANEL_CODE, () => {});
+    const p2 = install(TOKEN, 'acc1', {}, PANEL_CODE, () => {});
+    await assert.rejects(p2, /already running/);
+    const r = await p1;
+    assert.equal(r.probeStatus, 200, 'first install still completes');
+    assert.equal(mock.store.config.installCompleted, true);
+    // A failed install must not leave the account locked: after p1
+    // finishes, a new install for the same account starts normally.
+    const r2 = await install(TOKEN, 'acc1', {}, PANEL_CODE, () => {});
+    assert.equal(r2.probeStatus, 200);
+  });
+});
+
+test('wizard worker: second install for the same account while one runs is a 409 (L6)', async () => {
+  const mock = makeCfMock({ slowProbeMs: 300 });
+  await withMock(mock, async () => {
+    __resetApiRateLimits();
+    const ip = '203.0.113.20';
+    const req = () => new Request('https://bve-wizard.example/api/install', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ token: TOKEN, accountId: 'acc1', adminUser: 'admin', adminPassword: '' }),
+    });
+    const p1 = worker.fetch(req());
+    await new Promise((r) => setTimeout(r, 50));
+    const second = await worker.fetch(req());
+    assert.equal(second.status, 409);
+    assert.match((await second.json()).error, /already running/);
+    const first = await p1;
+    assert.match(first.headers.get('content-type'), /ndjson/);
+    const events = await readNdjson(first);
+    assert.ok(events.find((e) => e.type === 'result' && e.ok), 'first install still completes');
+  });
+});
+
+test('wizard: final config PUT merges — a concurrent writer’s fields survive (L6)', async () => {
+  // Completed update install whose deploy target changes (Pages
+  // fallback name), so the final PUT fires — but this install did NOT
+  // regenerate the password, so a concurrent reset's password/secret
+  // must survive the merge instead of being overwritten by the
+  // install's stale in-memory copy.
+  const existing = { securePath: 'keepme1234567890', jwtSecret: 'orig-secret', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true, ownerNote: 'keepme' };
+  const mock = makeCfMock({ existingConfig: existing, pagesCreateTaken: true, tamperConfigOnScriptPut: { jwtSecret: 'reset-secret', adminPassSalt: 'cc', adminPassHash: 'dd' } });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
+  assert.ok(r.project && r.project.startsWith('bve-'), 'fell back to a suffixed project name');
+  assert.equal(mock.store.config.jwtSecret, 'reset-secret', 'concurrent reset secret preserved');
+  assert.equal(mock.store.config.adminPassHash, 'dd', 'concurrent reset password preserved');
+  assert.equal(mock.store.config.deploy.project, r.project, 'recorded deploy target still updated');
+  assert.equal(mock.store.config.ownerNote, 'keepme', 'unrelated stored fields preserved');
+  assert.equal(mock.store.config.securePath, 'keepme1234567890');
+});
+
+test('wizard: final config PUT keeps the install’s own regenerated password over a mid-install change (L6)', async () => {
+  // Fresh install: the success screen shows the password this install
+  // generated, so the merged final PUT must carry the install's own
+  // salt/hash (which verify the returned password), not a racing
+  // writer's values.
+  const mock = makeCfMock({ tamperConfigOnScriptPut: { jwtSecret: 'reset-secret', adminPassSalt: 'cc', adminPassHash: 'dd' } });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
+  assert.ok(r.adminPassword && r.adminPassword.length >= 10);
+  assert.ok(await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+  assert.notEqual(mock.store.config.jwtSecret, 'reset-secret', 'install-owned secret wins on a password-regenerating install');
 });
