@@ -8,6 +8,26 @@
 // a server log call or a labelled client action.
 import { VERSION } from '../src/config.js';
 
+// Pre-filled Cloudflare token-template URL (v1.4.0 D), built once here
+// so the static href below already carries the pre-fill — the inline
+// script rewrites it to the identical URL, so the link works with JS
+// disabled too. The href is &amp;-escaped for the HTML attribute; the
+// parsed URL is identical either way.
+const TOKEN_LINK_URL = (() => {
+  const permissions = [
+    { key: 'workers_scripts', type: 'edit' },
+    { key: 'workers_kv_storage', type: 'edit' },
+    { key: 'page', type: 'edit' },
+  ];
+  const url = new URL('https://dash.cloudflare.com/profile/api-tokens');
+  url.searchParams.set('permissionGroupKeys', JSON.stringify(permissions));
+  url.searchParams.set('accountId', '*');
+  url.searchParams.set('zoneId', 'all');
+  url.searchParams.set('name', 'bve-wizard');
+  return url.toString();
+})();
+const TOKEN_LINK_HREF = TOKEN_LINK_URL.replace(/&/g, '&amp;');
+
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>🪼 bve — install wizard</title>
 <meta name="description" content="Install the 🪼 bve personal panel into your own Cloudflare account — as a Worker or a Pages project.">
@@ -111,13 +131,13 @@ fieldset.targets legend{font-size:13px;color:var(--mut);font-weight:600;padding:
 <div class="card">
 <div class="tokhead">
 <h2>Cloudflare API token</h2>
-<a class="tokenlink" id="tokenLink" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">Get a token — permissions pre-filled ↗</a>
+<a class="tokenlink" id="tokenLink" href="${TOKEN_LINK_HREF}" target="_blank" rel="noopener">Get a token — permissions pre-filled ↗</a>
 </div>
 <p class="hint">Click the link — the permissions are already filled in (Workers Scripts · Edit, Workers KV Storage · Edit, Cloudflare Pages · Edit) and the token is named <b>bve-wizard</b>. Narrow <b>Account Resources</b> to your one account, <b>Continue to summary → Create Token</b>, copy the token — Cloudflare shows it only once — and paste it here.</p>
 <label for="token">API token</label>
 <input id="token" class="mono" type="password" placeholder="Paste your Cloudflare API token" autocomplete="off" spellcheck="false">
 <p class="field-err" id="tokenErr" hidden></p>
-<p class="privacy">🔒 Your token is used to talk to api.cloudflare.com during this install — and saved <b>only inside your own panel's storage</b> (its KV) in your own Cloudflare account, so the panel can update itself later without asking for it again. It is never stored by the wizard, never sent anywhere else, and never logged.</p>
+<p class="privacy">🔒 Your token is used to talk to api.cloudflare.com during this install — and saved <b>only inside your own panel's storage</b> (its KV) in your own Cloudflare account, so the panel can update itself later without asking for it again. It is never stored on the wizard host, never sent anywhere else, and never logged.</p>
 <div class="row"><button id="verifyBtn">Verify token</button><span class="mut" id="verifyMsg"></span></div>
 
 <div id="accountBlock" hidden>
@@ -148,7 +168,29 @@ const $ = (id) => document.getElementById(id);
 let verified = false;
 let cursorEl = null;
 let lastTm = null;
-let eventCount = 0;
+// v1.4.1 — progress is an honest estimate, not a measurement. The
+// installer streams one log event per real step, but probe retries add
+// extra events, so the old "eventCount * 7%" saturated at 15 events
+// while the install was still running. Each recognised phase now maps
+// to a fixed milestone and unrecognised lines only nudge the bar; it
+// never reaches 100% until the result/error event arrives.
+let progress = 0;
+const PHASE_PROGRESS = [
+  [/verifying token/i, 5],
+  [/ensuring kv/i, 15],
+  [/reading existing config/i, 25],
+  [/fresh install|existing install found|never finished/i, 30],
+  [/subdomain/i, 40],
+  [/uploading worker|uploading pages/i, 55],
+  [/enabling workers\.dev|panel address/i, 65],
+  [/auto-update schedule/i, 75],
+  [/probe|waiting for pages|recreating/i, 85],
+  [/done\./i, 90],
+];
+function advanceProgress(msg) {
+  for (const [re, pct] of PHASE_PROGRESS) if (re.test(msg)) { progress = Math.max(progress, pct); return; }
+  progress = Math.min(90, progress + 2);
+}
 // v1.4.0 (D): ready-made token link — Cloudflare's API token template
 // URL, built exactly like BPB's wizard does (URLSearchParams over the
 // permission list). It pre-fills the 3 permissions bve needs (least
@@ -171,7 +213,7 @@ let eventCount = 0;
 })();
 function stamp() { return new Date().toLocaleTimeString('en-GB'); }
 function showTerm() { $('term').hidden = false; }
-function setProgress(done) { const bar = $('progBar'); if (bar) bar.style.width = Math.min(100, done ? 100 : eventCount * 7) + '%'; }
+function setProgress(done) { const bar = $('progBar'); if (bar) bar.style.width = (done ? 100 : Math.min(90, progress)) + '%'; }
 function tline(text, cls) {
   if (cursorEl) { cursorEl.remove(); cursorEl = null; }
   const row = document.createElement('div');
@@ -234,7 +276,17 @@ $('verifyBtn').onclick = async () => {
       return;
     }
     verified = true;
-    $('account').innerHTML = r.accounts.map((a) => '<option value="' + a.id + '">' + a.name + '</option>').join('');
+    // v1.4.1 (M4): account names come from the Cloudflare API and are
+    // user-settable — build the <option>s via textContent/value, never
+    // innerHTML, so a crafted account name cannot inject markup.
+    const sel = $('account');
+    sel.replaceChildren();
+    r.accounts.forEach((a) => {
+      const opt = document.createElement('option');
+      opt.value = a.id;
+      opt.textContent = a.name;
+      sel.appendChild(opt);
+    });
     tline('✓ token valid — ' + r.accounts.length + ' account(s) found (' + ((Date.now() - started) / 1000).toFixed(1) + 's)', 'ok');
     $('verifyMsg').textContent = 'Token OK.';
     $('accountBlock').hidden = false;
@@ -253,6 +305,29 @@ function copyBtn(text) {
   return b;
 }
 function showResult(r, secs) {
+  // v1.4.1 (M1): never render a dead panel as live. install() throws on
+  // a bad final probe, so a result with a non-200/302 probeStatus
+  // should not arrive — but if one ever does, show a warning, not a
+  // success box.
+  if (r.probeStatus !== undefined && r.probeStatus !== 200 && r.probeStatus !== 302) {
+    setProgress(true);
+    tline('⚠ panel uploaded but not answering (HTTP ' + r.probeStatus + ')', 'warn');
+    const box = document.createElement('div');
+    box.className = 'result';
+    const h = document.createElement('h3'); h.textContent = '⚠ Installed, but the panel is not answering';
+    box.appendChild(h);
+    const p = document.createElement('p'); p.className = 'mut'; p.style.margin = '8px 0 0';
+    p.textContent = 'The code was uploaded, but the panel never answered (HTTP ' + r.probeStatus + '). It may still come up in a minute — or the upload may have failed. Check the Cloudflare dashboard, then re-run the wizard; your settings are kept.';
+    box.appendChild(p);
+    const row = document.createElement('div'); row.className = 'urlrow';
+    const a = document.createElement('a'); a.className = 'panel'; a.href = r.panelUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.panelUrl;
+    row.appendChild(a); row.appendChild(copyBtn(r.panelUrl));
+    box.appendChild(row);
+    $('result').innerHTML = '';
+    $('result').appendChild(box);
+    box.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   tline('✓ panel is live (' + secs + 's)', 'ok');
   tline('  ' + r.panelUrl, 'ok');
   setProgress(true);
@@ -320,6 +395,22 @@ $('installBtn').onclick = async () => {
   const started = Date.now();
   try {
     const res = await fetch('/api/install', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('token').value.trim(), accountId: $('account').value, accountName: $('account').selectedOptions[0] ? $('account').selectedOptions[0].textContent : '', target: t, adminUser: $('adminUser').value, adminPassword: $('adminPassword').value }) });
+    // v1.4.1: /api/install answers NDJSON on success, but a plain JSON
+    // error (e.g. {"ok":false,"error":"account required"} when the
+    // account select is empty) is not NDJSON — check the content-type
+    // before streaming, or the user only ever sees "connection closed
+    // before the install finished" instead of the real error.
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('ndjson')) {
+      busy(false);
+      let msg = 'install request failed (HTTP ' + res.status + ')';
+      try {
+        const j = await res.json();
+        if (j && j.error) msg = j.error;
+      } catch { /* keep the HTTP-status message */ }
+      tline('✗ ' + msg, 'bad');
+      return;
+    }
     if (!res.body || !res.body.getReader) {
       const text = await res.text();
       busy(false);
@@ -331,7 +422,7 @@ $('installBtn').onclick = async () => {
     let buf = '';
     let done = false;
     const handle = (ev) => {
-      if (ev.type === 'log') { busy(false); eventCount++; setProgress(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
+      if (ev.type === 'log') { busy(false); advanceProgress(ev.msg); setProgress(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
       else if (ev.type === 'result') { busy(false); showResult(ev, ((Date.now() - started) / 1000).toFixed(1)); done = true; }
       else if (ev.type === 'error') { busy(false); setProgress(true); tline('✗ ' + ev.error, 'bad'); done = true; }
     };

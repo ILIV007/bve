@@ -63,8 +63,12 @@ async function readPort(buffer) {
   return b ? (b[0] << 8) | b[1] : null;
 }
 
-async function dohExchange(payload, fetchFn) {
-  const res = await fetchFn('https://cloudflare-dns.com/dns-query', {
+async function dohExchange(payload, fetchFn, upstream) {
+  // v1.4.1: the upstream comes from the panel setting (cfg.dohUpstream),
+  // threaded through from handleProxySession — it used to be hardcoded
+  // to cloudflare-dns.com here while the panel route honoured the setting.
+  const url = upstream || 'https://cloudflare-dns.com/dns-query';
+  const res = await fetchFn(url, {
     method: 'POST',
     headers: { 'content-type': 'application/dns-message', accept: 'application/dns-message' },
     body: payload,
@@ -72,6 +76,7 @@ async function dohExchange(payload, fetchFn) {
   if (!res.ok) return null;
   return new Uint8Array(await res.arrayBuffer());
 }
+export { dohExchange };
 
 // Pump socket -> client. firstPrefix (VLESS response header) goes out once.
 async function pumpSocketToClient(socket, send, firstPrefix) {
@@ -101,10 +106,11 @@ async function pumpBufferToSocket(buffer, writer, initial) {
   try { await writer.close(); } catch { /* ignore */ }
 }
 
-async function handleUdp(buffer, send, firstPrefix, style, deps) {
+async function handleUdp(buffer, send, firstPrefix, style, deps, cfg) {
   // DNS relay over DoH. VLESS framing: [len:2][payload]. Trojan framing:
   // [addr][port][len:2][CRLF][payload] per datagram.
   const fetchFn = deps.fetch || fetch;
+  const upstream = cfg && cfg.dohUpstream;
   let prefix = firstPrefix;
   const emit = async (payload) => {
     const framed = style === 'vless'
@@ -135,7 +141,7 @@ async function handleUdp(buffer, send, firstPrefix, style, deps) {
       if (!data) break;
       payload = data;
       // Answer with a trojan UDP header pointing back at the DNS resolver.
-      const resp = await dohExchange(payload, fetchFn);
+      const resp = await dohExchange(payload, fetchFn, upstream);
       if (resp) {
         const hostBytes = enc.encode('1.1.1.1');
         const head = concatBytes(new Uint8Array([1]), new Uint8Array([1, 1, 1, 1]), new Uint8Array([0, 53, (resp.length >> 8) & 0xff, resp.length & 0xff, 0x0d, 0x0a]));
@@ -144,7 +150,7 @@ async function handleUdp(buffer, send, firstPrefix, style, deps) {
       }
       continue;
     }
-    const resp = await dohExchange(payload, fetchFn);
+    const resp = await dohExchange(payload, fetchFn, upstream);
     if (resp) await emit(resp);
   }
 }
@@ -180,12 +186,15 @@ export async function handleProxySession({ buffer, send, cfg, deps = {}, protoco
     host = await readAddress(buffer, 'vless');
     if (!host || port === null) return;
     firstPrefix = new Uint8Array([version, 0]);
-    if (command === 2) return handleUdp(buffer, send, firstPrefix, 'vless', deps);
+    if (command === 2) return handleUdp(buffer, send, firstPrefix, 'vless', deps, cfg);
     if (command !== 1) return;
   } else if (protocol === 'trojan') {
     const hashB = await buffer.readExact(56);
     if (!hashB) return;
-    if (dec.decode(hashB) !== sha224Hex(cfg.trojanPassword)) return;
+    // v1.4.1: constant-time compare against the expected SHA-224 hex
+    // (VLESS already used bytesEqual; Trojan compared strings with !==).
+    // hashB is the raw 56 bytes off the wire; the expected hex is ASCII.
+    if (!bytesEqual(hashB, enc.encode(sha224Hex(cfg.trojanPassword)))) return;
     const crlf = await buffer.readExact(2);
     if (!crlf) return;
     const cmdB = await buffer.readExact(1);
@@ -195,7 +204,7 @@ export async function handleProxySession({ buffer, send, cfg, deps = {}, protoco
     port = await readPort(buffer);
     const tail = await buffer.readExact(2);
     if (!host || port === null || !tail) return;
-    if (command === 2) return handleUdp(buffer, send, null, 'trojan', deps);
+    if (command === 2) return handleUdp(buffer, send, null, 'trojan', deps, cfg);
     if (command !== 1) return;
   } else {
     return;

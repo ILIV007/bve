@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { verifyToken, install, decodePanelCode, API } from '../wizard-hosted/installer.js';
 import worker from '../wizard-hosted/index.js';
 import { verifyPassword } from '../src/auth.js';
@@ -12,9 +13,9 @@ const TOKEN = 'TESTTOKEN-123456';
 const PANEL_SRC = '/* panel bundle marker */ export default { fetch() {} };';
 const PANEL_CODE = gzipSync(Buffer.from(PANEL_SRC, 'utf8')).toString('base64');
 
-function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, panelDownTimes = 0, noSubdomain = false } = {}) {
+function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, panelDownTimes = 0, panelDownAlways = false, noSubdomain = false, pagesDownAlways = false, kvPaginate = false, configGetRaw = undefined, pagesCreateTaken = false, pagesCreateFails = null, pagesCreateStatus = 403, pagesGetFails = null, pagesGetStatus = 403, pagesBareSubdomain = false, verifyFails = false } = {}) {
   const calls = [];
-  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, panelDownTimes, noSubdomain, schedules: null, subdomainCreated: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
+  const store = { config: existingConfig, scriptMeta: null, scriptCode: null, probes: 0, scriptPuts: 0, deleted: false, recreated: false, panelDownUntilRecreate, panelDownTimes, panelDownAlways, noSubdomain, pagesDownAlways, kvPaginate, configGetRaw, pagesCreateTaken, pagesCreateFails, pagesCreateStatus, pagesGetFails, pagesGetStatus, pagesBareSubdomain, verifyFails, schedules: null, subdomainCreated: null, pagesProject: null, pagesPatch: null, pagesDeployment: null, pagesCreates: 0 };
   const ok = (result) => new Response(JSON.stringify({ success: true, result, errors: [], messages: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
@@ -23,20 +24,31 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       // Panel self-check probe: must NEVER carry the visitor token.
       assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
       const n = ++store.probes;
-      const down = (store.panelDownUntilRecreate && !store.recreated) || (store.panelDownTimes && n <= store.panelDownTimes);
+      const down = (store.panelDownUntilRecreate && !store.recreated) || (store.panelDownTimes && n <= store.panelDownTimes) || store.panelDownAlways;
       return new Response(down ? 'error code: 1101' : '<html>login</html>', { status: down ? 500 : 200 });
     }
-    if (u.startsWith('https://bve.pages.dev')) {
+    if (/^https:\/\/[a-z0-9-]+\.pages\.dev/.test(u)) {
       assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
-      return new Response(null, { status: 302, headers: { location: '/x/login' } });
+      return new Response(null, { status: store.pagesDownAlways ? 500 : 302, headers: { location: '/x/login' } });
     }
     assert.ok(u.startsWith(API), 'installer must only call api.cloudflare.com, got: ' + u);
     const path = u.slice(API.length);
-    if (path === '/user/tokens/verify') return ok({ id: 'tok', status: 'active' });
-    if (path.startsWith('/accounts?')) return ok([{ id: 'acc1', name: 'Test Account' }]);
-    if (path === '/accounts/acc1/storage/kv/namespaces?per_page=100') return ok(store.config ? [{ id: 'ns1', title: 'BVE_STORE' }] : []);
+    if (path === '/user/tokens/verify') {
+      if (store.verifyFails) return new Response(JSON.stringify({ success: false, errors: [{ code: 9109, message: 'Invalid token' }] }), { status: 401 });
+      return ok({ id: 'tok', status: 'active' });
+    }
+    if (path.startsWith('/accounts?')) {
+      if (store.verifyFails) return new Response(JSON.stringify({ success: false, errors: [{ code: 9109, message: 'Invalid token' }] }), { status: 401 });
+      return ok([{ id: 'acc1', name: 'Test Account' }]);
+    }
+    if (path.startsWith('/accounts/acc1/storage/kv/namespaces?')) {
+      const page = Number(new URL(u).searchParams.get('page') || 1);
+      if (store.kvPaginate && page === 1) return ok(Array.from({ length: 100 }, (_, i) => ({ id: 'ns-x' + i, title: 'OTHER-' + i })));
+      return ok(store.config ? [{ id: 'ns1', title: 'BVE_STORE' }] : []);
+    }
     if (path === '/accounts/acc1/storage/kv/namespaces' && opts.method === 'POST') return ok({ id: 'ns1', title: 'BVE_STORE' });
     if (path === '/accounts/acc1/storage/kv/namespaces/ns1/values/config' && (opts.method || 'GET') === 'GET') {
+      if (store.configGetRaw !== undefined) return new Response(store.configGetRaw, { status: 200, headers: { 'content-type': 'application/json' } });
       if (!store.config) return new Response(JSON.stringify({ success: false, errors: [{ code: 10009, message: 'key not found' }] }), { status: 404 });
       return new Response(JSON.stringify(store.config), { status: 200, headers: { 'content-type': 'application/json' } });
     }
@@ -56,7 +68,13 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       store.deleted = true;
       return ok({ id: 'bve' });
     }
-    if (path === '/accounts/acc1/workers/scripts/bve/subdomain' && opts.method === 'POST') return ok({ enabled: true });
+    if (path === '/accounts/acc1/workers/scripts/bve/subdomain' && opts.method === 'POST') {
+      // v1.4.1 (C1): the real API fails this call when the account has
+      // no workers.dev subdomain — the old mock returned OK and hid
+      // the ordering bug.
+      if (store.noSubdomain && !store.subdomainCreated) return new Response(JSON.stringify({ success: false, errors: [{ code: 10007, message: 'You do not have a workers.dev subdomain' }] }), { status: 400 });
+      return ok({ enabled: true });
+    }
     if (path === '/accounts/acc1/workers/scripts/bve/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules }); }
     if (path === '/accounts/acc1/workers/scripts/bve/schedules' && (opts.method || 'GET') === 'GET') return ok({ schedules: store.schedules || [] });
     if (path === '/accounts/acc1/workers/subdomain' && (opts.method || 'GET') === 'GET') {
@@ -67,19 +85,30 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       store.subdomainCreated = JSON.parse(opts.body).subdomain;
       return ok({ subdomain: store.subdomainCreated });
     }
-    if (path === '/accounts/acc1/pages/projects/bve' && (opts.method || 'GET') === 'GET') {
-      if (!store.pagesProject) return new Response(JSON.stringify({ success: false, errors: [{ code: 8000002, message: 'Project not found' }] }), { status: 404 });
-      return ok({ name: 'bve', subdomain: 'bve.pages.dev' });
-    }
     if (path === '/accounts/acc1/pages/projects' && opts.method === 'POST') {
       store.pagesCreates++;
+      if (store.pagesCreateTaken && store.pagesCreates === 1) {
+        return new Response(JSON.stringify({ success: false, errors: [{ code: 8000007, message: 'Project name already exists' }] }), { status: 409 });
+      }
+      if (store.pagesCreateFails) {
+        return new Response(JSON.stringify({ success: false, errors: [{ code: 8000000, message: store.pagesCreateFails }] }), { status: store.pagesCreateStatus });
+      }
       store.pagesProject = JSON.parse(opts.body);
       return ok({ name: store.pagesProject.name, subdomain: store.pagesProject.name + '.pages.dev' });
     }
-    if (path === '/accounts/acc1/pages/projects/bve' && opts.method === 'PATCH') { store.pagesPatch = JSON.parse(opts.body); return ok({ name: 'bve', subdomain: 'bve.pages.dev' }); }
-    if (path === '/accounts/acc1/pages/projects/bve/deployments' && opts.method === 'POST') {
-      store.pagesDeployment = { manifest: opts.body.get('manifest'), code: await opts.body.get('_worker.js').text() };
-      return ok({ id: 'dep1' });
+    if (path.startsWith('/accounts/acc1/pages/projects/')) {
+      const rest = path.slice('/accounts/acc1/pages/projects/'.length);
+      const [projName, ...tail] = rest.split('/');
+      if (tail.length === 0 && (opts.method || 'GET') === 'GET') {
+        if (store.pagesGetFails) return new Response(JSON.stringify({ success: false, errors: [{ code: 9109, message: store.pagesGetFails }] }), { status: store.pagesGetStatus });
+        if (!store.pagesProject || store.pagesProject.name !== projName) return new Response(JSON.stringify({ success: false, errors: [{ code: 8000002, message: 'Project not found' }] }), { status: 404 });
+        return ok({ name: projName, subdomain: store.pagesBareSubdomain ? projName : projName + '.pages.dev' });
+      }
+      if (tail.length === 0 && opts.method === 'PATCH') { store.pagesPatch = JSON.parse(opts.body); return ok({ name: projName, subdomain: projName + '.pages.dev' }); }
+      if (tail.join('/') === 'deployments' && opts.method === 'POST') {
+        store.pagesDeployment = { manifest: opts.body.get('manifest'), code: await opts.body.get('_worker.js').text() };
+        return ok({ id: 'dep1' });
+      }
     }
     throw new Error('mock: unhandled ' + (opts.method || 'GET') + ' ' + path);
   };
@@ -147,7 +176,18 @@ test('wizard worker: GET / serves the v1.4 page (token link, terminal, targets, 
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.ok(body.includes('bve'));
-  assert.ok(body.includes('never stored'));
+  // v1.4.1 (B6): the old "never stored" wording is gone — the precise
+  // statement is that the wizard HOST stores nothing; the token IS
+  // saved in the visitor's own panel KV.
+  assert.ok(body.includes('never stored on the wizard host'));
+  assert.ok(body.includes('only inside your own panel'), 'token storage explained precisely (B6)');
+  assert.ok(body.includes('id="tokenLink" href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys='), 'token link pre-fill is in the static href, not JS-only (v1.4.1)');
+  assert.ok(!body.includes("innerHTML = r.accounts.map"), 'account options are not built via innerHTML (M4)');
+  assert.ok(body.includes("document.createElement('option')"), 'account options built via DOM textContent/value (M4)');
+  assert.ok(!body.includes('eventCount++') && body.includes('PHASE_PROGRESS'), 'arbitrary progress fraction replaced by phase milestones (v1.4.1)');
+  assert.ok(body.includes('never reaches 100% until'), 'progress mapping documented (v1.4.1)');
+  assert.ok(body.includes('install request failed'), 'non-NDJSON install errors are surfaced (v1.4.1)');
+  assert.ok(body.includes('not answering'), 'dead-panel warning rendered instead of a success box (M1)');
   assert.ok(body.includes('api.cloudflare.com'));
   assert.ok(body.includes('https://dash.cloudflare.com/profile/api-tokens'), 'BPB-style quick token link');
   assert.ok(body.includes('permissions pre-filled'), 'ready-made token link (D)');
@@ -158,6 +198,7 @@ test('wizard worker: GET / serves the v1.4 page (token link, terminal, targets, 
   const { VERSION } = await import('../src/config.js');
   assert.ok(body.includes('v' + VERSION), 'wizard shows the version it installs');
   assert.ok(res.headers.get('content-security-policy'), 'CSP header present');
+  assert.ok(res.headers.get('strict-transport-security'), 'HSTS header present (v1.4.1)');
 });
 
 async function readNdjson(res) {
@@ -235,10 +276,16 @@ test('wizard worker: releases endpoints serve the manifest and the real bundle',
   const { VERSION } = await import('../src/config.js');
   assert.equal(manifest.version, VERSION);
   assert.equal(manifest.bundle, '/releases/panel.b64');
+  // v1.4.1 (M10): the manifest must carry the bundle's SHA-256 (lowercase
+  // hex of the decoded bundle code) — the panel refuses a manifest
+  // without it, so the wizard must publish the real hash of the bundle
+  // it actually serves, not a stale or placeholder value.
+  assert.match(manifest.bundleSha256, /^[0-9a-f]{64}$/, 'bundleSha256 is lowercase hex SHA-256');
   const b = await worker.fetch(new Request('https://bve-wizard.example/releases/panel.b64'));
   assert.equal(b.status, 200);
   const code = await decodePanelCode((await b.text()).trim());
   assert.ok(code.length > 10000 && code.includes('bve'), 'served bundle decodes to the panel');
+  assert.equal(manifest.bundleSha256, createHash('sha256').update(code, 'utf8').digest('hex'), 'manifest hash matches the served bundle');
 });
 
 test('wizard worker: rejects missing token and unknown routes', async () => {
@@ -301,10 +348,167 @@ test('wizard worker: POST /api/reset-password regenerates the panel password (B3
   });
 });
 
+test('wizard worker: POST /api/reset-password finds BVE_STORE past page 1 (v1.4.1 pagination)', async () => {
+  // kvPaginate: page 1 of the KV list is 100 unrelated namespaces, so
+  // BVE_STORE only shows on page 2 — the old single-call list missed
+  // it and misreported "no namespace, run the install first".
+  const mock = makeCfMock({ kvPaginate: true });
+  await withMock(mock, async () => {
+    await install(TOKEN, 'acc1', { adminUser: 'admin', adminPassword: '' }, PANEL_CODE, () => {});
+    const res = await worker.fetch(new Request('https://bve-wizard.example/api/reset-password', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: TOKEN, accountId: 'acc1' }),
+    }));
+    const j = await res.json();
+    assert.equal(j.ok, true);
+    assert.ok(j.adminPassword && j.adminPassword.length >= 10);
+    assert.ok(await verifyPassword(j.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
+    assert.ok(!JSON.stringify(j).includes(TOKEN), 'token never echoed');
+  });
+});
+
 test('wizard worker: http requests redirect to https (C)', async () => {
   const res = await worker.fetch(new Request('http://bve-wizard.ilibve.workers.dev/'));
   assert.equal(res.status, 301);
   assert.equal(res.headers.get('location'), 'https://bve-wizard.ilibve.workers.dev/');
   const local = await worker.fetch(new Request('http://localhost:8787/'));
   assert.equal(local.status, 200, 'local dev over http is not redirected');
+  // v1.4.1: a POST keeps its method and body — 308, not 301 (a 301
+  // would turn it into a GET and drop the body).
+  const post = await worker.fetch(new Request('http://bve-wizard.ilibve.workers.dev/api/verify', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+  }));
+  assert.equal(post.status, 308);
+  assert.equal(post.headers.get('location'), 'https://bve-wizard.ilibve.workers.dev/api/verify');
+});
+
+test('wizard: fresh account — subdomain is claimed BEFORE any route-enable call (C1)', async () => {
+  const mock = makeCfMock({ noSubdomain: true });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', accountName: 'Test Account' }, PANEL_CODE, () => {}));
+  assert.ok(mock.store.subdomainCreated, 'subdomain claimed');
+  const claimIdx = mock.calls.findIndex((c) => c.url.includes('/workers/subdomain') && c.method === 'PUT');
+  const enableIdx = mock.calls.findIndex((c) => c.url.includes('/workers/scripts/bve/subdomain') && c.method === 'POST');
+  assert.ok(claimIdx >= 0 && enableIdx >= 0, 'both the claim and the enable call happened');
+  assert.ok(claimIdx < enableIdx, 'subdomain claimed before the enable POST (old order died here on fresh accounts)');
+  assert.equal(r.probeStatus, 200);
+});
+
+test('wizard: self-heal keeps the weekly auto-update cron (C2)', async () => {
+  const mock = makeCfMock({ panelDownUntilRecreate: true });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
+  assert.equal(mock.store.deleted, true, 'heal happened');
+  assert.equal(r.probeStatus, 200);
+  assert.deepEqual(mock.store.schedules, [{ cron: '17 4 * * 1' }], 'schedules present after the heal');
+  const scriptPuts = mock.calls.map((c, i) => ({ ...c, i })).filter((c) => c.url.endsWith('/workers/scripts/bve') && c.method === 'PUT');
+  const schedPut = mock.calls.findIndex((c) => c.url.includes('/scripts/bve/schedules') && c.method === 'PUT');
+  assert.ok(schedPut > scriptPuts[scriptPuts.length - 1].i, 'schedules applied after the recreate upload');
+});
+
+test('wizard: install fails loudly when the panel never answers (M1, worker)', async () => {
+  const mock = makeCfMock({ panelDownAlways: true });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {})),
+    /did not answer/i,
+  );
+  assert.ok(!mock.store.config.installCompleted, 'failed install is not marked complete');
+});
+
+test('wizard: install fails loudly when the Pages panel never answers (M1, pages)', async () => {
+  const mock = makeCfMock({ pagesDownAlways: true });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {})),
+    /did not answer/i,
+  );
+  assert.ok(!mock.store.config.installCompleted, 'failed install is not marked complete');
+});
+
+test('wizard: pages fallback name is persisted on a completed update install (M2)', async () => {
+  const existing = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true };
+  const mock = makeCfMock({ existingConfig: existing, pagesCreateTaken: true });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
+  assert.equal(r.updated, true);
+  assert.ok(r.project && r.project.startsWith('bve-'), 'fell back to a suffixed project name, got: ' + r.project);
+  assert.equal(mock.store.config.deploy.project, r.project, 'recorded deploy target matches the real project');
+  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: r.project });
+  assert.equal(mock.store.config.installCompleted, true);
+});
+
+test('wizard: corrupt KV config is never overwritten — install fails instead (M3)', async () => {
+  const good = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true };
+  const mock = makeCfMock({ existingConfig: good, configGetRaw: '{"totally": "not a panel config"}' });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {})),
+    /corrupt/i,
+  );
+  assert.deepEqual(mock.store.config, good, 'stored config untouched');
+});
+
+test('wizard: unparseable KV config is never overwritten (M3)', async () => {
+  const good = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true };
+  const mock = makeCfMock({ existingConfig: good, configGetRaw: 'not-json{{{' });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {})),
+    /not valid JSON/i,
+  );
+  assert.deepEqual(mock.store.config, good, 'stored config untouched');
+});
+
+test('wizard: KV namespace past the first 100 is found, not duplicated (ensureKv pagination)', async () => {
+  const existing = { securePath: 'keepme1234567890', jwtSecret: 's', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true };
+  const mock = makeCfMock({ existingConfig: existing, kvPaginate: true });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
+  assert.equal(r.probeStatus, 200);
+  assert.ok(mock.calls.some((c) => c.url.includes('storage/kv/namespaces?per_page=100&page=2')), 'second page was read');
+  assert.equal(mock.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/storage/kv/namespaces')).length, 0, 'no duplicate namespace created');
+  assert.equal(mock.store.scriptMeta.bindings[0].namespace_id, 'ns1', 'used the existing BVE_STORE');
+});
+
+test('wizard: pages deploy tolerates a bare subdomain value (no dot)', async () => {
+  const mock = makeCfMock({ pagesBareSubdomain: true });
+  const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
+  assert.equal(r.panelUrl, `https://bve.pages.dev/${mock.store.config.securePath}/`);
+});
+
+test('wizard: pages create failure that is not a name collision is surfaced, not retried', async () => {
+  const mock = makeCfMock({ pagesCreateFails: 'Permission denied', pagesCreateStatus: 403 });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {})),
+    /Permission denied/i,
+  );
+  assert.equal(mock.store.pagesCreates, 1, 'no suffixed retry after a non-collision failure');
+});
+
+test('wizard: pages project lookup failure is not misreported as "not there yet"', async () => {
+  const mock = makeCfMock({ pagesGetFails: 'Forbidden', pagesGetStatus: 403 });
+  await assert.rejects(
+    withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {})),
+    /Forbidden/i,
+  );
+  assert.equal(mock.store.pagesCreates, 0, 'never fell through to create');
+});
+
+test('wizard worker: API errors return 4xx, not 200', async () => {
+  const bad = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),
+  }));
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).ok, false);
+  const mock = makeCfMock({ verifyFails: true });
+  await withMock(mock, async () => {
+    const v = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+    }));
+    assert.equal(v.status, 401);
+    assert.equal((await v.json()).ok, false);
+    const rp = await worker.fetch(new Request('https://bve-wizard.example/api/reset-password', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN, accountId: 'acc1' }),
+    }));
+    assert.equal(rp.status, 400);
+    assert.equal((await rp.json()).ok, false);
+  });
+  const noAcct = await worker.fetch(new Request('https://bve-wizard.example/api/install', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+  }));
+  assert.equal(noAcct.status, 400);
+  assert.equal((await noAcct.json()).error, 'account required');
 });

@@ -216,3 +216,93 @@ test('VLESS over WebSocket end-to-end via cloudflare:sockets to local echo serve
   assert.equal(dec.decode(data.subarray(2)), 'ping-through-bve');
   ws.close();
 });
+
+// ---- v1.4.1 regressions (panel core checkup) ----
+
+test('secure-path boundary: /<secure>sub is not under the secure path', async () => {
+  // The old startsWith(prefix) check served the subscription for
+  // /sp-integrationsub/plain as if it were /sp-integration/sub/plain.
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}sub/plain`);
+  assert.equal(res.status, 404);
+});
+
+test('unknown sub variant/format and QR variant 404 instead of defaulting to plain', async () => {
+  for (const path of [`${cfg.securePath}/sub/bogus`, `${cfg.securePath}/sub/plain/bogus`, `${cfg.securePath}/qr/bogus`, `${cfg.securePath}/rescue/extra`, `${cfg.securePath}/sub/plain/links/extra`]) {
+    const res = await mf.dispatchFetch(`${BASE}/${path}`);
+    assert.equal(res.status, 404, path);
+  }
+  // The known routes still work.
+  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`)).status, 200);
+  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`)).status, 200);
+});
+
+test('security headers ride on 302s, sub bodies and QR (M9)', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  assert.equal(login.headers.get('x-frame-options'), 'DENY');
+  assert.equal(login.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(login.headers.get('strict-transport-security'));
+  const sub = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`);
+  assert.equal(sub.headers.get('x-frame-options'), 'DENY');
+  assert.equal(sub.headers.get('x-content-type-options'), 'nosniff');
+  const qr = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`);
+  assert.equal(qr.headers.get('x-frame-options'), 'DENY');
+  const notFound = await mf.dispatchFetch(`${BASE}/nope`);
+  assert.equal(notFound.headers.get('x-frame-options'), 'DENY');
+});
+
+test('POST to the warp conf URL does not register a Warp identity', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  const cookie = login.headers.get('set-cookie');
+  // No Warp is configured in this fixture, so conf answers 404 — the
+  // point is that the POST must NOT silently register one (the old
+  // route order matched the registration branch first).
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/warp/conf`, { method: 'POST', headers: { cookie } });
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  const get = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/warp/conf`, { headers: { cookie } });
+  assert.equal(get.status, 404, 'still no Warp identity after the POST');
+});
+
+test('login rate limit: 8 failures from one IP, then 429 even with the right password (M8)', async () => {
+  const ipHeaders = { 'CF-Connecting-IP': '203.0.113.99' };
+  for (let i = 0; i < 8; i++) {
+    const form = new FormData();
+    form.set('username', 'admin'); form.set('password', 'wrong-password');
+    const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: ipHeaders, body: form, redirect: 'manual' });
+    assert.equal(res.status, 401, `failure ${i + 1} must be a plain 401`);
+  }
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const limited = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: ipHeaders, body: form, redirect: 'manual' });
+  assert.equal(limited.status, 429);
+});
+
+// This test changes the admin password: it MUST stay last — every
+// earlier test logs in with 'integration-password'.
+test('password change rotates the JWT secret: pre-change session dies (M7)', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  const changed = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/password`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ current: 'integration-password', next: 'integration-password-2' }),
+  });
+  assert.deepEqual(await changed.json(), { ok: true });
+  // The pre-change session cookie no longer authenticates.
+  const stale = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie }, redirect: 'manual' });
+  assert.equal(stale.status, 302);
+  assert.match(stale.headers.get('location'), /\/login$/);
+  // The new password logs in.
+  const form2 = new FormData();
+  form2.set('username', 'admin'); form2.set('password', 'integration-password-2');
+  const login2 = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form2, redirect: 'manual' });
+  assert.equal(login2.status, 302);
+  assert.match(login2.headers.get('set-cookie'), /bve_session=/);
+});

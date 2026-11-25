@@ -81,6 +81,30 @@ export async function registerWarp(fetchFn = fetch) {
   };
 }
 
+// ---- IPv6 / endpoint helpers (v1.4.1, M11) ----
+// A bare IPv6 literal must be bracketed wherever it appears as a host
+// inside a URL or a `host:port` pair, and an endpoint must be split on
+// its LAST colon — splitting on ':' mangles IPv6. A bare IPv6 endpoint
+// has no port (it is ambiguous without brackets), so it parses as
+// host-only and the caller supplies the default port.
+export function isIPv6Address(addr) { return typeof addr === 'string' && addr.includes(':'); }
+export function bracketHost(addr) { return isIPv6Address(addr) ? `[${addr}]` : addr; }
+export function splitEndpoint(ep) {
+  const s = String(ep || '');
+  if (s.startsWith('[')) {
+    const m = s.match(/^\[([^\]]+)\](?::(\d+))?$/);
+    if (m) return { host: m[1], port: m[2] ? Number(m[2]) : null };
+    return { host: s, port: null };
+  }
+  const colons = (s.match(/:/g) || []).length;
+  if (colons === 0) return { host: s, port: null };
+  if (colons > 1) return { host: s, port: null }; // bare IPv6, no port
+  const idx = s.indexOf(':');
+  const port = Number(s.slice(idx + 1));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { host: s, port: null };
+  return { host: s.slice(0, idx), port };
+}
+
 export function warpConf(warp, { amnezia = false, noise = null } = {}) {
   const lines = ['[Interface]'];
   lines.push(`PrivateKey = ${warp.privateKey}`);
@@ -96,17 +120,21 @@ export function warpConf(warp, { amnezia = false, noise = null } = {}) {
   lines.push('', '[Peer]');
   lines.push(`PublicKey = ${warp.peerPublicKey}`);
   lines.push('AllowedIPs = 0.0.0.0/0, ::/0');
-  lines.push(`Endpoint = ${warp.endpoint}`);
+  // Render the endpoint through splitEndpoint so an IPv6 endpoint is
+  // bracketed ([2001:db8::1]:2408) instead of emitted bare.
+  const ep = splitEndpoint(warp.endpoint);
+  lines.push(`Endpoint = ${bracketHost(ep.host)}:${ep.port || 2408}`);
   if (warp.reserved && warp.reserved.some((n) => n !== 0)) lines.push(`# reserved: ${warp.reserved.join('-')}`);
   return lines.join('\n') + '\n';
 }
 export function warpLink(warp, name = 'bve · Warp') {
-  const [host, port] = String(warp.endpoint).split(':');
+  const ep = splitEndpoint(warp.endpoint);
+  const port = ep.port || 2408;
   const params = new URLSearchParams({
     publickey: warp.peerPublicKey,
     reserved: (warp.reserved || [0, 0, 0]).join('-'),
     address: warp.addressV6 ? `${warp.addressV4}/32,${warp.addressV6}/128` : `${warp.addressV4}/32`,
     mtu: '1280',
   });
-  return `wireguard://${encodeURIComponent(warp.privateKey)}@${host}:${port || 2408}?${params.toString()}#${encodeURIComponent(name)}`;
+  return `wireguard://${encodeURIComponent(warp.privateKey)}@${bracketHost(ep.host)}:${port}?${params.toString()}#${encodeURIComponent(name)}`;
 }
