@@ -9,7 +9,7 @@ Cloudflare account: no custom domain, no second host, nothing extra.
 > Open the wizard, paste your own Cloudflare API token, pick **Worker**
 > or **Pages**, and watch the live terminal install your panel.
 
-**Current version: 1.4.1** — see `CHANGELOG.md` for the full record and
+**Current version: 1.4.2** — see `CHANGELOG.md` for the full record and
 `PLAN.md` for the plan. Agent: Rick.
 
 > 🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
@@ -52,7 +52,7 @@ Cloudflare account: no custom domain, no second host, nothing extra.
   official GitHub repo or App Store listing, as applicable.
 - **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm)
   over WebSocket, XHTTP and gRPC. TLS port ladder
-  443/8443/2053/2083/2087/2096 (+ plain 80/8080).
+  443/8443/2053/2083/2087/2096 (+ plain 80/8080/8880/2052/2082/2086/2095).
 - **Subscriptions generated 100% locally** (never a hosted converter):
   share links, Xray, sing-box and Clash/Mihomo, in **Plain**,
   **Enhanced** (double-fragment finalmask + `fp=unsafe`) and **ECH**

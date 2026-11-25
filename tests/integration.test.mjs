@@ -282,6 +282,64 @@ test('login rate limit: 8 failures from one IP, then 429 even with the right pas
   assert.equal(limited.status, 429);
 });
 
+test('v1.4.2 (H2): parallel login burst is capped — 20 concurrent failures, then 429', async () => {
+  const ipHeaders = { 'CF-Connecting-IP': '203.0.113.100' };
+  const statuses = await Promise.all(Array.from({ length: 20 }, async () => {
+    const form = new FormData();
+    form.set('username', 'admin'); form.set('password', 'wrong-password');
+    const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: ipHeaders, body: form, redirect: 'manual' });
+    return res.status;
+  }));
+  assert.ok(statuses.filter((s) => s === 401).length >= 8, `at least 8 of the burst must be plain 401s, got ${statuses.join(',')}`);
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const limited = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: ipHeaders, body: form, redirect: 'manual' });
+  assert.equal(limited.status, 429, 'the correct password is 429 once the burst has been counted');
+});
+
+test('v1.4.2 (L1): logout revokes the session — the old cookie stops working', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  const out = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/logout`, { headers: { cookie }, redirect: 'manual' });
+  assert.equal(out.status, 302);
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+  const stale = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie }, redirect: 'manual' });
+  assert.equal(stale.status, 302);
+  assert.match(stale.headers.get('location'), /\/login$/);
+  // A fresh login still works — revocation killed only that session.
+  const form2 = new FormData();
+  form2.set('username', 'admin'); form2.set('password', 'integration-password');
+  const login2 = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form2, redirect: 'manual' });
+  assert.equal(login2.status, 302);
+  assert.match(login2.headers.get('set-cookie'), /bve_session=/);
+});
+
+test('v1.4.2 (L2): password-change brute force is capped at 8 attempts per session', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  for (let i = 0; i < 8; i++) {
+    const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/password`, {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ current: 'wrong-password', next: 'new-password-123' }),
+    });
+    assert.equal(res.status, 403, `wrong-current attempt ${i + 1} must be 403`);
+  }
+  const limited = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/password`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ current: 'wrong-password', next: 'new-password-123' }),
+  });
+  assert.equal(limited.status, 429);
+  // The session itself is still valid — only password guessing is capped.
+  const panel = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie }, redirect: 'manual' });
+  assert.equal(panel.status, 200);
+});
+
 // This test changes the admin password: it MUST stay last — every
 // earlier test logs in with 'integration-password'.
 test('password change rotates the JWT secret: pre-change session dies (M7)', async () => {

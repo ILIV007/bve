@@ -2,6 +2,71 @@
 
 Agent: Rick
 
+## v1.4.2 — security-review fixes (H1–H3, L1–L6) — 2026-11-25
+
+Fixes everything the 2026-11-25 hunt-skills security review of v1.4.1
+found (see `docs/SECURITY-REVIEW-2026-11-25.md`). No new features, no
+architecture changes. Live deploy + real fresh-account install
+verification still pending — both Cloudflare accounts are deactivated
+(403/9109) until the Trust & Safety appeal resolves.
+
+**MAJOR**
+- **H1** — a stale isolate can no longer revive a rotated `jwtSecret`:
+  `saveConfig` takes `opts.expectedJwtSecret` and re-reads fresh KV
+  before writing, throwing instead of saving when the secret rotated
+  (`src/config.js`); all auth-sensitive save sites pass the guard and
+  a stale-save throw is answered 401, not 500 (`src/index.js`).
+- **H2** — login rate limit no longer collapses under parallel bursts:
+  each failure is one blind KV `put` of a per-attempt key
+  (`ratelimit:<scope>:<id>:<minute>:<uuid>`, TTL 120 s), counted with
+  KV `list()` on the current-minute prefix; limit stays 8/min, with
+  the in-memory fallback (with eviction) unchanged (`src/auth.js`).
+- **H3** — the wizard's password paths now rotate `jwtSecret` too:
+  `resetAdminPassword` and the B3 incomplete-install regeneration
+  branch both set `cfg.jwtSecret = randomToken(36)` before `putConfig`,
+  mirroring the panel's M7 rotation (`wizard-hosted/installer.js`).
+
+**MINOR**
+- **L1** — logout now revokes server-side: JWTs carry a `jti`,
+  `verifyJwt` checks a `revoked:<jti>` KV denylist (TTL = remaining
+  token lifetime), and logout revokes the presented token before
+  clearing the cookie. Pre-1.4.2 tokens without a `jti` still verify
+  until they expire (≤ 24 h) and password rotation still kills them.
+- **L2** — `POST /api/password` is rate-limited: the same 8/min KV
+  mechanism, keyed per session (`jti`, per-IP fallback for pre-1.4.2
+  tokens); only actual guesses count, a success clears the attempts.
+- **L3** — bot owner binding is no longer first-`/start`-wins: the
+  panel mints a one-time 6-digit binding code (10 min TTL, shown in
+  the Telegram bot card with a regenerate button); `/start <code>`
+  binds, bare `/start` and wrong/expired codes are refused. The
+  panel card text and all 9 locales now describe the code flow
+  (`src/bot.js`, `src/index.js`, `src/ui.js`, `src/i18n.js` —
+  172 → 175 keys, all 9 languages complete).
+- **L4** — update bundles are capped: `fetchBundleCode` reads the
+  decompressed stream chunk-wise and aborts above 1 MB, before the
+  bundle is ever held as a string (1000-byte minimum and SHA-256
+  verification order unchanged).
+- **L5** — wizard `/api/*` is rate-limited and body-capped: per-IP
+  in-memory buckets (verify 10/min, install 3/min, reset 5/min;
+  `CF-Connecting-IP` only, never `X-Forwarded-For`), bodies over
+  16 KB rejected with 413 before JSON parsing; over-limit → 429.
+- **L6** — concurrent installs are serialized per `accountId`
+  (in-flight map, second install → 409, lock released in `finally`),
+  and the final config PUT merges: it re-reads the stored config and
+  overlays only the fields this install owns, preserving a concurrent
+  writer's password/secret/settings.
+
+Also fixed in this release: the stale README TLS-ladder line now
+lists the full plain ladder (80/8080/8880/2052/2082/2086/2095), and
+the wizard bundle was rebuilt so the embedded version literal is
+1.4.2 (the review noted it trailed by one version).
+
+Tests: unit 62→70, wizard 29→38, integration 15→18 — all green
+(106 → 126 total). Regression tests added for H1, H2, H3, L1, L2,
+L4, L5, L6 and the L3 code flow.
+
+Agent: Rick
+
 ## Security review — 2026-11-25 (hunt-skills audit of v1.4.1, docs only)
 
 Second review of v1.4.1, this time security-focused, using the

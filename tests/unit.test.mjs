@@ -1,11 +1,11 @@
 // bve — unit tests. Run: npm test   (Agent: Rick)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 import { md5, sha224Hex, sha256, toHex, enc, dec, concatBytes, parseUuid, formatUuid, b64decode } from '../src/util.js';
-import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX } from '../src/config.js';
-import { hashPassword, verifyPassword, signJwt, verifyJwt } from '../src/auth.js';
+import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX, KV_KEY, saveConfig, invalidateConfigCache } from '../src/config.js';
+import { hashPassword, verifyPassword, signJwt, verifyJwt, revokeToken } from '../src/auth.js';
 import { evpBytesToKey, SsEncryptor, SsDecryptor, KEY_LEN } from '../src/protocols/ss.js';
 import { StreamBuffer, handleProxySession } from '../src/protocols/session.js';
 import { buildDescriptors, servedDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, fragmentFinalmask, descriptorToLink, filterLadder, echConfigList } from '../src/sub/engine.js';
@@ -408,7 +408,7 @@ import { panelPage, loginPage } from '../src/ui.js';
 test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
   assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
   const keys = Object.keys(STRINGS.en);
-  assert.equal(keys.length, 172, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login)');
+  assert.equal(keys.length, 175, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code)');
   for (const l of LANGS) {
     for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
     assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');
@@ -465,7 +465,7 @@ test('v1.4.1 (M12/M13/M14/M15/M16): panel strings live in STRINGS, rescue closed
   assert.ok(en.includes('sing-box-for-apple/releases'), 'SFM links to the Releases page, not the repo root');
   assert.ok(en.includes('Paste a token (Workers Scripts: Edit · KV Storage: Edit)'), 'update-token placeholder comes from tokenPlaceholder');
 });
-import { loginRateLimited, recordLoginFailure, recordLoginSuccess } from '../src/auth.js';
+import { loginRateLimited, recordLoginFailure, recordLoginSuccess, rateLimited, recordFailure, recordSuccess } from '../src/auth.js';
 import { splitEndpoint, warpLink } from '../src/warp.js';
 import { dohExchange } from '../src/protocols/session.js';
 import { handleDoh } from '../src/index.js';
@@ -536,6 +536,125 @@ test('v1.4.1 (M8): in-memory fallback clears on success and evicts stale entries
     Date.now = () => realNow() + 61_000;
     assert.equal(await loginRateLimited(ip2), false, 'entries older than the window are evicted, not kept forever');
   } finally { Date.now = realNow; }
+});
+
+// ---- v1.4.2 regressions (panel core: H1, H2, L1, L2) ----
+
+// A KV fake with list() — the real Cloudflare KV / Miniflare shape.
+// delayMs simulates the async KV round-trip that let the old
+// read-modify-write counter collapse under a parallel burst.
+function makeListKv(delayMs = 0) {
+  const store = new Map();
+  const sleep = () => (delayMs ? new Promise((r) => setTimeout(r, delayMs)) : Promise.resolve());
+  return {
+    store,
+    get: async (k) => { await sleep(); return store.has(k) ? store.get(k) : null; },
+    put: async (k, v) => { await sleep(); store.set(k, v); },
+    delete: async (k) => { await sleep(); store.delete(k); },
+    list: async ({ prefix }) => { await sleep(); return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
+  };
+}
+
+test('v1.4.2 (H2): parallel burst of 20 login failures is counted, not collapsed', async () => {
+  const kv = makeListKv(5);
+  const ip = '203.0.113.60';
+  assert.equal(await loginRateLimited(ip, kv), false);
+  // 20 failures fired concurrently — with the old single-counter
+  // read-modify-write they collapsed to ~1 and the limit never fired.
+  await Promise.all(Array.from({ length: 20 }, () => recordLoginFailure(ip, kv)));
+  assert.equal(await loginRateLimited(ip, kv), true, '20 concurrent failures must trip the 8/min limit');
+  const listed = await kv.list({ prefix: 'ratelimit:login:' });
+  assert.equal(listed.keys.length, 20, 'one KV key per failed attempt');
+  assert.ok(listed.keys.every((k) => k.name.startsWith('ratelimit:login:')), 'attempt keys live under the login scope');
+  await recordLoginSuccess(ip, kv);
+  assert.equal(await loginRateLimited(ip, kv), false, 'a success clears every attempt key');
+  assert.equal((await kv.list({ prefix: 'ratelimit:login:' })).keys.length, 0);
+});
+
+test('v1.4.2 (H2): per-attempt counting is sequential-identical (8th failure blocks, 7 do not)', async () => {
+  const kv = makeListKv();
+  const ip = '203.0.113.61';
+  for (let i = 0; i < 7; i++) { await recordLoginFailure(ip, kv); assert.equal(await loginRateLimited(ip, kv), false); }
+  await recordLoginFailure(ip, kv);
+  assert.equal(await loginRateLimited(ip, kv), true);
+  // A different IP is unaffected, and a different scope is unaffected.
+  assert.equal(await loginRateLimited('203.0.113.62', kv), false);
+  assert.equal(await rateLimited('password', 'sess-x', kv), false);
+});
+
+test('v1.4.2 (H1): saveConfig refuses to write a rotated jwtSecret back from a stale isolate', async () => {
+  const kv = makeListKv();
+  const env = { BVE_STORE: kv };
+  const seed = defaultConfig();
+  seed.securePath = 'sp-h1'; seed.jwtSecret = 'kv-secret';
+  kv.store.set(KV_KEY, JSON.stringify(seed));
+  invalidateConfigCache();
+  try {
+    // Stale isolate: authenticated against the old secret, but KV has
+    // since rotated — the save must abort and KV must be untouched.
+    const stale = { ...seed, jwtSecret: 'old-secret' };
+    await assert.rejects(() => saveConfig(env, stale, { expectedJwtSecret: 'old-secret' }), /stale config/);
+    assert.equal(JSON.parse(kv.store.get(KV_KEY)).jwtSecret, 'kv-secret', 'aborted save must not touch KV');
+    // Password-change path: authenticated against the old secret, KV
+    // still holds it, and the new secret is what gets written.
+    const rotated = { ...seed, jwtSecret: 'brand-new-secret' };
+    await saveConfig(env, rotated, { expectedJwtSecret: 'kv-secret' });
+    assert.equal(JSON.parse(kv.store.get(KV_KEY)).jwtSecret, 'brand-new-secret');
+    // Callers without the guard (no JWT auth involved) keep the old
+    // unguarded behaviour.
+    const plain = { ...seed, jwtSecret: 'unguarded-write' };
+    await saveConfig(env, plain);
+    assert.equal(JSON.parse(kv.store.get(KV_KEY)).jwtSecret, 'unguarded-write');
+  } finally { invalidateConfigCache(); }
+});
+
+function legacyJwt(secret) {
+  // A pre-1.4.2 token: valid HS256 signature, but no jti claim.
+  const b64u = (s) => Buffer.from(s).toString('base64url');
+  const header = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64u(JSON.stringify({ sub: 'admin', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 }));
+  const data = `${header}.${body}`;
+  return `${data}.${createHmac('sha256', secret).update(data).digest('base64url')}`;
+}
+
+test('v1.4.2 (L1): tokens carry a jti; logout revokes exactly that session', async () => {
+  const kv = makeListKv();
+  const puts = [];
+  const kvSpy = { ...kv, put: async (k, v, opts) => { puts.push({ k, opts }); return kv.put(k, v, opts); } };
+  const token = await signJwt({ sub: 'admin' }, 'secret', 3600);
+  const payload = await verifyJwt(token, 'secret');
+  assert.ok(payload.jti, 'signed tokens carry a jti');
+  assert.equal((await verifyJwt(token, 'secret', kv)).jti, payload.jti);
+  assert.equal(await revokeToken(token, 'secret', kvSpy), true);
+  assert.equal(puts.length, 1, 'one denylist entry');
+  assert.ok(puts[0].k.startsWith('revoked:'), 'denylist key prefix');
+  assert.ok(puts[0].opts.expirationTtl > 0 && puts[0].opts.expirationTtl <= 3600, 'denylist TTL is the remaining token lifetime');
+  assert.equal(await verifyJwt(token, 'secret', kv), null, 'a revoked token no longer verifies against the denylist');
+  assert.ok(await verifyJwt(token, 'secret'), 'without a KV store there is no denylist to check');
+  const other = await signJwt({ sub: 'admin' }, 'secret', 3600);
+  assert.ok(await verifyJwt(other, 'secret', kv), 'revoking one session does not kill another session');
+  assert.equal(await revokeToken(token, 'secret', kv), false, 'an already-revoked token cannot be revoked twice');
+  // Back-compat: a pre-1.4.2 token without a jti still verifies, and
+  // there is nothing to revoke for it (it expires within 24 h and a
+  // password change still kills it via the secret rotation).
+  assert.ok(await verifyJwt(legacyJwt('secret'), 'secret', kv));
+  assert.equal(await revokeToken(legacyJwt('secret'), 'secret', kv), false);
+  // A forged token cannot revoke someone else's jti.
+  assert.equal(await revokeToken(token.slice(0, -2) + 'xx', 'secret', kv), false);
+});
+
+test('v1.4.2 (L2): password-change attempts are rate-limited per session', async () => {
+  const kv = makeListKv(5);
+  const sess = 'sess-abc';
+  assert.equal(await rateLimited('password', sess, kv), false);
+  // Parallel burst, like H2: 8 concurrent wrong guesses must all be
+  // recorded, so the 9th check trips the cap.
+  await Promise.all(Array.from({ length: 8 }, () => recordFailure('password', sess, kv)));
+  assert.equal(await rateLimited('password', sess, kv), true, '8 password guesses in a minute block the session');
+  assert.equal(await rateLimited('password', 'sess-other', kv), false, 'another session is unaffected');
+  assert.equal(await rateLimited('login', sess, kv), false, 'the login scope is a separate counter');
+  await recordSuccess('password', sess, kv);
+  assert.equal(await rateLimited('password', sess, kv), false, 'a success clears the session attempts');
 });
 
 test('v1.4.1 (M11): IPv6 clean IPs are bracketed in links and quoted in Clash', () => {

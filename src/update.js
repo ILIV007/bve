@@ -19,9 +19,37 @@
 // fetched and decoded BEFORE any upload, and a Worker script PUT is
 // atomic — a failed update leaves the running version untouched.
 import { VERSION, WIZARD_URL } from './config.js';
-import { enc, bytesEqual, toHex } from './util.js';
+import { enc, dec, concatBytes, bytesEqual, toHex } from './util.js';
 
 const API = 'https://api.cloudflare.com/client/v4';
+
+// v1.4.2 (L4): maximum decompressed update-bundle size. A legitimate
+// panel bundle is far below this (tens of KB); anything larger is a
+// gzip bomb or a wrong file, and is rejected before it is held as a
+// string.
+export const MAX_BUNDLE_BYTES = 1024 * 1024;
+
+// Read a stream to text, aborting as soon as `max` bytes have arrived.
+async function readCappedText(stream, max) {
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > max) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        throw new Error('update bundle too large — aborting');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* already released */ }
+  }
+  return dec.decode(concatBytes(...chunks));
+}
 
 export function parseVersion(v) {
   const m = String(v || '').trim().replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)$/);
@@ -79,7 +107,12 @@ export async function fetchBundleCode(fetchImpl, url, expectedSha256) {
   const b64 = (await res.text()).trim();
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const code = await new Response(stream).text();
+  // v1.4.2 (L4): cap the DECOMPRESSED bundle at ~1 MB while streaming
+  // it in, so a gzip bomb can never be held as a giant string in the
+  // isolate. The read aborts (and the reader is cancelled) as soon as
+  // the cap is passed, before the 1000-byte minimum and the SHA-256
+  // check below — size first, then hash, then upload, as before.
+  const code = await readCappedText(stream, MAX_BUNDLE_BYTES);
   if (!code || code.length < 1000) throw new Error('update bundle looks empty — aborting');
   // v1.4.1 (M10): verify the SHA-256 of the decoded code against the
   // manifest BEFORE any upload. A tampered or swapped bundle aborts

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { parseVersion, isNewer, fetchManifest, fetchBundleCode, resolveBundleUrl, applyUpdate, runAutoUpdate } from '../src/update.js';
+import { parseVersion, isNewer, fetchManifest, fetchBundleCode, resolveBundleUrl, applyUpdate, runAutoUpdate, MAX_BUNDLE_BYTES } from '../src/update.js';
 import { VERSION } from '../src/config.js';
 
 const BUNDLE_CODE = '// fake panel bundle ' + 'x'.repeat(2000);
@@ -125,6 +125,31 @@ test('fetchBundleCode verifies the hash when one is given (M10)', async () => {
   await assert.rejects(() => fetchBundleCode(okFetch, 'https://x/releases/panel.b64', 'f'.repeat(64)), /hash mismatch/);
   // No expected hash: legacy behaviour (length check only) still works.
   assert.equal(await fetchBundleCode(okFetch, 'https://x/releases/panel.b64'), BUNDLE_CODE);
+});
+
+test('v1.4.2 (L4): decompressed bundles over 1 MB are rejected before the hash check', async () => {
+  assert.equal(MAX_BUNDLE_BYTES, 1024 * 1024);
+  const big = 'y'.repeat(2 * 1024 * 1024);
+  const bigB64 = Buffer.from(gzipSync(Buffer.from(big))).toString('base64');
+  const fetchBig = async () => ({ ok: true, text: async () => bigB64 });
+  await assert.rejects(() => fetchBundleCode(fetchBig, 'https://x/releases/panel.b64', createHash('sha256').update(big).digest('hex')), /too large/);
+  // The size cap fires before the hash check: even a wrong hash still
+  // reports "too large", and no oversized code is ever returned.
+  await assert.rejects(() => fetchBundleCode(fetchBig, 'https://x/releases/panel.b64', '0'.repeat(64)), /too large/);
+  // Boundary: exactly 1 MB passes (hash verified); 1 MB + 1 fails.
+  const exact = 'z'.repeat(MAX_BUNDLE_BYTES);
+  const exactB64 = Buffer.from(gzipSync(Buffer.from(exact))).toString('base64');
+  assert.equal(await fetchBundleCode(async () => ({ ok: true, text: async () => exactB64 }), 'https://x/releases/panel.b64', createHash('sha256').update(exact).digest('hex')), exact);
+  const over = 'z'.repeat(MAX_BUNDLE_BYTES + 1);
+  const overB64 = Buffer.from(gzipSync(Buffer.from(over))).toString('base64');
+  await assert.rejects(() => fetchBundleCode(async () => ({ ok: true, text: async () => overB64 }), 'https://x/releases/panel.b64', createHash('sha256').update(over).digest('hex')), /too large/);
+  // A gzip bomb that expands far beyond the cap is stopped early even
+  // though its compressed form is tiny (the 2 MB case above already
+  // compresses to ~2 KB; a 10 MB expansion is the same shape).
+  const bomb = 'w'.repeat(10 * 1024 * 1024);
+  const bombB64 = Buffer.from(gzipSync(Buffer.from(bomb))).toString('base64');
+  assert.ok(bombB64.length < 20_000, 'bomb fixture really is tiny compressed');
+  await assert.rejects(() => fetchBundleCode(async () => ({ ok: true, text: async () => bombB64 }), 'https://x/releases/panel.b64', createHash('sha256').update(bomb).digest('hex')), /too large/);
 });
 
 test('runAutoUpdate: toggle off / no token are clean skips; on applies', async () => {

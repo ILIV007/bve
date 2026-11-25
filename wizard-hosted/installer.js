@@ -132,12 +132,14 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   }
   let adminPassword = null;
   let existed = false;
+  let passwordRegenerated = false;
   if (!cfg) {
     cfg = defaultConfig();
     cfg.adminUser = (opts.adminUser || 'admin').trim() || 'admin';
     adminPassword = (opts.adminPassword || '').trim() || randomToken(14);
     const { salt, hash } = await hashPassword(adminPassword);
     cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+    passwordRegenerated = true;
     log('Fresh install: generated panel credentials and protocol secrets.');
   } else if (!cfg.installCompleted) {
     existed = true;
@@ -147,6 +149,13 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
     adminPassword = (opts.adminPassword || '').trim() || randomToken(14);
     const { salt, hash } = await hashPassword(adminPassword);
     cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+    // v1.4.2 (H3): rotating the password must also rotate the JWT
+    // secret (mirroring the panel's own M7 rotation in
+    // src/index.js) — otherwise a live pre-reset session keeps full
+    // panel access after the reset. Both wizard password paths do
+    // this now; see resetAdminPassword below.
+    cfg.jwtSecret = randomToken(36);
+    passwordRegenerated = true;
     log('Previous install never finished — regenerated the admin password; it will be shown on the success screen.');
   } else {
     existed = true;
@@ -164,7 +173,7 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cfg),
   });
   if (!putRes.ok) throw new Error('KV config write failed: HTTP ' + putRes.status);
-  return { cfg, adminPassword, existed };
+  return { cfg, adminPassword, existed, passwordRegenerated };
 }
 
 async function putConfig(token, accountId, nsId, cfg) {
@@ -173,6 +182,58 @@ async function putConfig(token, accountId, nsId, cfg) {
   });
   if (!res.ok) throw new Error('KV config write failed: HTTP ' + res.status);
 }
+
+// v1.4.2 (L6): merge-aware final config write. A blind PUT of the
+// in-memory cfg would silently overwrite anything another writer
+// changed in KV while this install was running (e.g. a password reset
+// racing the install's final PUT — the reset's new password/secret
+// would be lost). So re-read the stored config first and start from
+// IT, overlaying only the fields this install itself owns:
+//   - installCompleted (always true at this point),
+//   - deploy (only when this install changed it, e.g. a Pages
+//     fallback project name),
+//   - the password fields + jwtSecret + updateToken + adminUser, and
+//     ONLY when this install regenerated the password (fresh seed or
+//     the B3 incomplete-install branch): the install's success screen
+//     shows that password, so the stored values must match it.
+// Everything else — settings, protocol secrets, a concurrent reset's
+// password/secret when this install did NOT regenerate one — is
+// preserved from the stored config. If the stored config cannot be
+// re-read or has no securePath, fall back to the blind PUT of the
+// install's own (complete) config rather than failing the install.
+async function putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerated, deployChanged }) {
+  let stored = null;
+  try {
+    const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (res.ok) stored = JSON.parse(await res.text());
+  } catch { stored = null; }
+  if (!stored || !stored.securePath) {
+    await putConfig(token, accountId, nsId, cfg);
+    return;
+  }
+  const merged = { ...stored };
+  merged.installCompleted = true;
+  if (deployChanged) merged.deploy = cfg.deploy;
+  if (passwordRegenerated) {
+    merged.adminUser = cfg.adminUser;
+    merged.adminPassSalt = cfg.adminPassSalt;
+    merged.adminPassHash = cfg.adminPassHash;
+    merged.jwtSecret = cfg.jwtSecret;
+    merged.updateToken = cfg.updateToken;
+  }
+  await putConfig(token, accountId, nsId, merged);
+}
+
+// v1.4.2 (L6): installs are serialized per accountId. Two concurrent
+// installs for the same account each seeded a different
+// password/securePath and last-writer-wins KV puts left one success
+// screen showing a password that doesn't unlock the panel. The set is
+// module-scope (per isolate) and install() adds/removes itself in a
+// try/finally, so a failed install never leaves the account locked.
+const inFlightInstalls = new Set();
+export function installInFlight(accountId) { return inFlightInstalls.has(accountId); }
 
 // ---- Worker target ----
 
@@ -422,6 +483,19 @@ async function deployPages(token, accountId, nsId, cfg, panelCode, log) {
 // panelCodeB64 = the bundled panel Worker source, gzip+base64 (embedded
 // at build time). opts.target: 'worker' (default) | 'pages'.
 export async function install(token, accountId, opts, panelCodeB64, log) {
+  // v1.4.2 (L6): a second install for the same account while one runs
+  // is refused outright (the HTTP layer turns this into a 409) instead
+  // of racing it to a last-writer-wins config.
+  if (inFlightInstalls.has(accountId)) throw new Error(`An install for account ${accountId} is already running — wait for it to finish before starting another.`);
+  inFlightInstalls.add(accountId);
+  try {
+    return await installInner(token, accountId, opts, panelCodeB64, log);
+  } finally {
+    inFlightInstalls.delete(accountId);
+  }
+}
+
+async function installInner(token, accountId, opts, panelCodeB64, log) {
   const target = opts && opts.target === 'pages' ? 'pages' : 'worker';
   const panelCode = await decodePanelCode(panelCodeB64);
   log('Verifying token…');
@@ -431,7 +505,7 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
   const deploy = target === 'pages'
     ? { target, accountId, project: PAGES_PROJECT }
     : { target, accountId };
-  const { cfg, adminPassword, existed } = await loadOrSeedConfig(token, accountId, nsId, opts || {}, log, deploy);
+  const { cfg, adminPassword, existed, passwordRegenerated } = await loadOrSeedConfig(token, accountId, nsId, opts || {}, log, deploy);
   const deployed = target === 'pages'
     ? await deployPages(token, accountId, nsId, cfg, panelCode, log)
     : await deployWorker(token, accountId, nsId, cfg, panelCode, log, opts && opts.accountName);
@@ -462,7 +536,9 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
   // in-panel self-update).
   if (!cfg.installCompleted || deployChanged) {
     cfg.installCompleted = true;
-    await putConfig(token, accountId, nsId, cfg);
+    // v1.4.2 (L6): merge, don't blind-overwrite — another writer may
+    // have changed the stored config while this install was running.
+    await putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerated, deployChanged });
   }
   log('Done.');
   return { ...deployed, adminUser: cfg.adminUser, adminPassword, updated: existed, target };
@@ -495,6 +571,12 @@ export async function resetAdminPassword(token, accountId, log = () => {}) {
   const adminPassword = randomToken(14);
   const { salt, hash } = await hashPassword(adminPassword);
   cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+  // v1.4.2 (H3): rotate the JWT secret with the password, mirroring
+  // the panel's own M7 rotation (src/index.js) and the B3 branch in
+  // loadOrSeedConfig above — without this, a live pre-reset session
+  // keeps full panel access (including the saved update token) after
+  // the owner resets the password through the wizard.
+  cfg.jwtSecret = randomToken(36);
   await putConfig(token, accountId, ns.id, cfg);
   log('Admin password reset — the new password is shown once below.');
   return { adminUser: cfg.adminUser, adminPassword };

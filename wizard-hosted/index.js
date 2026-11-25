@@ -15,7 +15,7 @@
 // terminal console — the lines are the installer's own log calls, in
 // order, never simulated.
 import { PAGE } from './page.js';
-import { verifyToken, install, resetAdminPassword, decodePanelCode } from './installer.js';
+import { verifyToken, install, installInFlight, resetAdminPassword, decodePanelCode } from './installer.js';
 import { PANEL_CODE_B64 } from './panel-bundle.js';
 import { VERSION } from '../src/config.js';
 
@@ -30,6 +30,72 @@ const SECURITY_HEADERS = {
 };
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...SECURITY_HEADERS } });
+}
+
+// v1.4.2 (L5): /api/* used to be unauthenticated with no per-IP rate
+// limit and no body-size cap — anyone could loop POSTs at /api/verify
+// and /api/install and burn wizard CPU + upstream api.cloudflare.com
+// calls (2 per bogus verify, ~15 + a bundle decode + a Worker upload
+// per install). Two guards now sit in front of the handlers:
+//   - Per-IP in-memory rate limit, keyed on CF-Connecting-IP (the
+//     header Cloudflare itself sets; X-Forwarded-For is never
+//     honored, so the limit is not spoofable by header rotation).
+//     Limits per 60 s window, per IP: verify 10, install 3,
+//     reset-password 5. A legitimate install is one verify + one
+//     install (+ at most one reset), so normal use never trips them;
+//     a retry after a dropped connection is 1–2 extra installs.
+//     Buckets are per-isolate in-memory state, so the limit is
+//     per-isolate, not global — same tradeoff as the panel's M8 login
+//     limit, and enough to stop casual abuse loops.
+//   - Request bodies over 16 KB are rejected before JSON parsing
+//     (Content-Length is checked first, then the actual bytes read).
+//     The real payloads are tiny (token + account id + a few fields).
+const API_RATE_LIMITS = {
+  verify: { limit: 10, windowMs: 60_000 },
+  install: { limit: 3, windowMs: 60_000 },
+  'reset-password': { limit: 5, windowMs: 60_000 },
+};
+const MAX_API_BODY_BYTES = 16 * 1024;
+const apiRateBuckets = new Map(); // `${ip}:${endpoint}` -> { count, resetAt }
+function clientIp(request) {
+  return (request.headers.get('cf-connecting-ip') || '').trim() || 'unknown';
+}
+function apiRateLimited(ip, endpoint) {
+  const rule = API_RATE_LIMITS[endpoint];
+  if (!rule) return false;
+  const now = Date.now();
+  const key = ip + ':' + endpoint;
+  let bucket = apiRateBuckets.get(key);
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + rule.windowMs };
+    apiRateBuckets.set(key, bucket);
+  }
+  // Opportunistic cleanup so the map cannot grow without bound.
+  if (apiRateBuckets.size > 1000) {
+    for (const [k, b] of apiRateBuckets) if (now >= b.resetAt) apiRateBuckets.delete(k);
+  }
+  bucket.count += 1;
+  return bucket.count > rule.limit;
+}
+// Test-only reset (wizard.test.mjs): the suite shares one isolate, so
+// rate-limit tests use dedicated CF-Connecting-IP values and this
+// reset keeps buckets from leaking between test files.
+export function __resetApiRateLimits() { apiRateBuckets.clear(); }
+
+async function readCappedJson(request) {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_API_BODY_BYTES) {
+    return { error: 'request body too large (max 16 KB)' };
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_API_BODY_BYTES) {
+    return { error: 'request body too large (max 16 KB)' };
+  }
+  try {
+    return { data: JSON.parse(text) };
+  } catch {
+    return { error: 'invalid JSON body' };
+  }
 }
 
 // v1.4.1 (M10): the panel's updater requires the manifest to carry
@@ -110,8 +176,15 @@ export default {
       return new Response(PANEL_CODE_B64, { headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
     }
     if (request.method === 'POST' && (url.pathname === '/api/verify' || url.pathname === '/api/install' || url.pathname === '/api/reset-password')) {
-      let data;
-      try { data = await request.json(); } catch { return json({ ok: false, error: 'invalid JSON body' }, 400); }
+      const endpoint = url.pathname.slice('/api/'.length);
+      // v1.4.2 (L5): rate-limit before doing any work (including body
+      // parsing) — a limited caller gets a 429 and no CF API calls.
+      if (apiRateLimited(clientIp(request), endpoint)) {
+        return json({ ok: false, error: 'too many requests — try again in a minute' }, 429);
+      }
+      const parsed = await readCappedJson(request);
+      if (parsed.error) return json({ ok: false, error: parsed.error }, parsed.error === 'request body too large (max 16 KB)' ? 413 : 400);
+      const data = parsed.data;
       const token = typeof data.token === 'string' ? data.token.trim() : '';
       if (!token || token.length < 10) return json({ ok: false, error: 'token required' }, 400);
       if (url.pathname === '/api/reset-password') {
@@ -136,6 +209,12 @@ export default {
       }
       const accountId = typeof data.accountId === 'string' ? data.accountId.trim() : '';
       if (!accountId) return json({ ok: false, error: 'account required' }, 400);
+      // v1.4.2 (L6): a second install for the same account while one
+      // runs is a 409, not a second concurrent install. page.js already
+      // renders a non-NDJSON JSON error (j.error) in the terminal.
+      if (installInFlight(accountId)) {
+        return json({ ok: false, error: `An install for this account is already running — wait for it to finish before starting another.` }, 409);
+      }
       return installStream(token, accountId, data);
     }
     return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain', ...SECURITY_HEADERS } });

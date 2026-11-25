@@ -340,7 +340,8 @@ ${cfg.updateToken ? `<button class="ghost" id="updRemoveBtn" data-i18n="tokenRem
 <label>${esc(S.botTokenLabel)}</label>
 <input id="botToken" type="password" autocomplete="off" placeholder="${cfg.botToken ? esc(S.tokenSaved + ' — ' + S.replaceTokenHint) : '123456789:AA…'}">
 <div class="row" style="margin-top:10px"><button id="botConnectBtn" data-i18n="botConnect">${esc(S.botConnect)}</button><button class="ghost" id="botDisconnectBtn" data-i18n="botDisconnect">${esc(S.botDisconnect)}</button><span class="mut" id="botMsg"></span></div>
-<p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p></div>
+<p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p>
+${cfg.botToken && !cfg.botChatId && cfg.botBindCode ? `<p class="mut" style="margin:6px 0 0">${esc(S.botBindCodeLabel || 'Binding code:')}</p><div class="row" style="margin-top:6px"><code id="botBindCode" style="font-size:18px;letter-spacing:2px">${esc(cfg.botBindCode)}</code><button class="ghost" id="botBindCodeBtn">${esc(S.botBindCodeRegen || 'New code')}</button><span class="mut" id="botBindCodeMsg"></span></div><p class="mut" style="margin:6px 0 0">${esc(S.botBindCodeHint || 'Send /start followed by this code to your bot within 10 minutes. A new code invalidates the old one.')}</p>` : ''}</div>
 </section>
 
 <footer>🪼 bve — personal panel · <a class="chan" href="https://t.me/ILIVIR3" target="_blank" rel="noopener">🌀 @ILIVIR3</a><br><span data-i18n="channelLine">${esc(S.channelLine)}</span></footer>
@@ -438,6 +439,12 @@ document.getElementById('botConnectBtn').onclick = async () => {
   const r = await api('bot', { do: 'connect', token: document.getElementById('botToken').value.trim() });
   msg.textContent = r.ok ? S().botConnectedMsg.replace('{username}', r.username) : (r.error || S().botConnectFailed);
   if (r.ok) setTimeout(() => location.reload(), 1200);
+};
+const botBindCodeBtn = document.getElementById('botBindCodeBtn');
+if (botBindCodeBtn) botBindCodeBtn.onclick = async () => {
+  const r = await api('bot', { do: 'bind-code' });
+  if (r.ok && r.code) { document.getElementById('botBindCode').textContent = r.code; document.getElementById('botBindCodeMsg').textContent = '✓'; }
+  else document.getElementById('botBindCodeMsg').textContent = r.error || S().genericError;
 };
 document.getElementById('botDisconnectBtn').onclick = async () => {
   const r = await api('bot', { do: 'disconnect' });
