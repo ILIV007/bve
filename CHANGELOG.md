@@ -2,6 +2,66 @@
 
 Agent: Rick
 
+## Security review — 2026-11-25 (hunt-skills audit of v1.4.1, docs only)
+
+Second review of v1.4.1, this time security-focused, using the
+bug-hunter skills (`hunt-dispatch` + `bb-methodology`, then hunt-xss,
+hunt-ssrf, hunt-idor, hunt-auth-bypass, hunt-jwt-crypto, hunt-cors,
+hunt-csrf, hunt-deserialization, hunt-race-condition, hunt-session,
+hunt-open-redirect, hunt-file-upload, hunt-websocket,
+hunt-exceptional-conditions, hunt-api-misconfig, hunt-brute-force).
+Source-only, read-only: no deploys, no Cloudflare API calls, no code
+changes. Three parallel reviewers (panel core auth/session;
+injection/transport/XSS/SSRF; wizard/installer/supply-chain);
+wizard suite re-run during the review: 29/29 pass.
+
+**Verdict: 0 CRITICAL, 3 MAJOR, 6 MINOR — no directly exploitable
+auth bypass, XSS, SSRF, JWT forgery or IDOR.** The three MAJORs are
+second-order gaps in the v1.4.1 security fixes themselves, and none
+gives a fresh attacker access:
+
+- **H1 (MAJOR)** — a stale-isolate `saveConfig` can write the old
+  `jwtSecret` back to KV within 30 s of a password change,
+  permanently reviving the session M7 was supposed to kill
+  (`src/config.js` cache + `src/index.js` save paths). Needs a
+  previously held JWT.
+- **H2 (MAJOR)** — the KV login rate limit collapses under parallel
+  bursts: concurrent guesses all read the same counter before any
+  write lands (`src/auth.js` read-modify-write). Needs a
+  subscription link plus a guessable password.
+- **H3 (MAJOR)** — the wizard's password paths (`resetAdminPassword`
+  and the B3 regeneration branch) never rotate `jwtSecret`, so
+  pre-reset sessions stay valid up to 24 h — M7 holds only for the
+  panel's own password-change path.
+- **MINOR (6)** — logout has no server-side revocation (L1);
+  password-change endpoint is unrate-limited (L2); bot
+  first-`/start`-wins owner binding (L3); update bundle has no
+  decompressed size cap — gzip bomb (L4); wizard `/api/*` has no
+  rate limit or body cap (L5); concurrent installs race,
+  last-writer-wins config (L6).
+
+**Verified HOLDING:** M7 panel path (with H1/H3 caveats), M8 for
+sequential traffic (H2 caveat), M9, M10 (panel + wizard hash match),
+C1, C2, M1–M6, M11, M12, M15, DoH hardening, SECURE_PATH boundary,
+unknown-variant 404, constant-time Trojan compare, SS base64url,
+Warp force, wizard HSTS+308, KV pagination, API 4xx, non-NDJSON
+errors. Checked with no finding: JWT forgery vectors, PBKDF2,
+session cookie, CSRF posture, XSS (`esc()` everywhere), CORS (no
+`Access-Control-*` ever emitted), open redirect, WS/CSWSH, SSRF
+(proxy by design, post-auth; fixed hosts for DoH/Warp/wizard),
+deserialization/mass assignment (whitelist, no `Object.assign`),
+IDOR, verbose errors, token discipline, bot webhook secret.
+
+**Open (not vulnerabilities):** re-run `npm run build:wizard`
+before any deploy — the generated artifacts trail the version bump
+by the version literal (`"1.4.0"` vs `"1.4.1"`); live verification
+impossible until the accounts are restored. Fixes owed are v1.4.2
+scope, wolf's call; no code changed in this review.
+
+Full findings table: `docs/SECURITY-REVIEW-2026-11-25.md`.
+
+Agent: Rick
+
 ## v1.4.1 — 2026-11-25 (full-checkup bugfixes)
 
 Bugfix release for everything the 2026-11-25 full checkup of v1.4.0
