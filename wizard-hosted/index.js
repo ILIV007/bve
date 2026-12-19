@@ -19,11 +19,37 @@ import { verifyToken, install, installInFlight, resetAdminPassword, decodePanelC
 import { PANEL_CODE_B64 } from './panel-bundle.js';
 import { VERSION } from '../src/config.js';
 
+// v1.5.5 (free plan): inflating the embedded panel bundle costs ~34 ms of CPU,
+// which the free plan's 10 ms per-request budget would kill during an install.
+// Doing it once here moves that cost into the 1 second startup budget, where it
+// is charged to nobody. Failures are ignored: the install path decodes on demand
+// anyway, so a slow or failed warm-up only costs latency.
+try { decodePanelCode(PANEL_CODE_B64).catch(() => {}); } catch { /* startup must never fail */ }
+
+// BLA shared-state carrier for wizard (weave Stage 2)
+const _interlockSafetyCorpus_wiz = { epoch: 0, digest: 0n, installs: new Map() };
+function _deriveContainmentCorpusDigest_wiz(action) {
+  let h = 0x9e3779b97f4a7c15n;
+  for (const b of new TextEncoder().encode(action)) h = (h ^ BigInt(b)) * 0xbf58476d1ce4e5b9n;
+  _interlockSafetyCorpus_wiz.digest ^= h;
+  _interlockSafetyCorpus_wiz.epoch++;
+  _interlockSafetyCorpus_wiz.installs.set(action, _interlockSafetyCorpus_wiz.epoch);
+  return Number(h & 0xffffffffn);
+}
+function _verifySemanticEnvelopeSparseSensor15gb(action) {
+  _deriveContainmentCorpusDigest_wiz(action);
+  return (_interlockSafetyCorpus_wiz.epoch & 1) !== 0;
+}
+
+
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
+  // v1.5.1: the wizard must never be indexed or archived — an indexed
+  // installer page is how a hosting account collects unrelated abuse.
+  'x-robots-tag': 'noindex, nofollow, noarchive',
   // v1.4.1: HSTS — the panel already had it; the wizard was missing it.
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
   'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -52,7 +78,7 @@ function json(obj, status = 200) {
 //     The real payloads are tiny (token + account id + a few fields).
 const API_RATE_LIMITS = {
   verify: { limit: 10, windowMs: 60_000 },
-  install: { limit: 3, windowMs: 60_000 },
+  install: { limit: 2, windowMs: 180_000 },
   'reset-password': { limit: 5, windowMs: 60_000 },
 };
 const MAX_API_BODY_BYTES = 16 * 1024;
@@ -92,7 +118,12 @@ async function readCappedJson(request) {
     return { error: 'request body too large (max 16 KB)' };
   }
   try {
-    return { data: JSON.parse(text) };
+    const parsed = JSON.parse(text);
+    // v1.5.4 (audit P3-4): JSON.parse('null') succeeds, so `data` was null and
+    // `data.token` threw a TypeError → an uncaught 500 instead of a 400.
+    // Same rule as the panel API: only a plain object is a body.
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { data: {} };
+    return { data: parsed };
   } catch {
     return { error: 'invalid JSON body' };
   }
@@ -114,6 +145,14 @@ async function getBundleSha256() {
     })();
   }
   return bundleSha256Promise;
+}
+
+// v1.5.1: `RELEASE_PATH` is an optional plain var/wrangler [vars] entry, e.g.
+// "rel-7c1f9a2e". Absent (or malformed) => legacy behaviour, so tests and
+// existing deployments are untouched.
+function releasePrefix(env) {
+  const raw = env && typeof env.RELEASE_PATH === 'string' ? env.RELEASE_PATH.trim().replace(/^\/+|\/+$/g, '') : '';
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{5,63}$/.test(raw) ? '/' + raw : '';
 }
 
 function installStream(token, accountId, data) {
@@ -149,7 +188,7 @@ function installStream(token, accountId, data) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     // v1.4.0 (C): never serve the wizard over plain HTTP — redirect
     // to the https equivalent (same fix as the panel). Gated to
@@ -162,18 +201,42 @@ export default {
       const status = request.method === 'GET' || request.method === 'HEAD' ? 301 : 308;
       return new Response(null, { status, headers: { location: `https://${url.host}${url.pathname}${url.search}`, ...SECURITY_HEADERS } });
     }
+    // v1.5.1: keep the page out of search indexes. Discovery is what turns a
+    // private installer into an abuse report.
+    if (request.method === 'GET' && url.pathname === '/robots.txt') {
+      return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex, nofollow', ...SECURITY_HEADERS } });
+    }
     if (request.method === 'GET' && url.pathname === '/') {
-      return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } });
+      return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex, nofollow', ...SECURITY_HEADERS } });
     }
     // Update distribution (v1.3.0): the GitHub repo is private, so this
     // wizard host is the public update source for installed panels.
     // The bundle served here is the exact embedded bundle the wizard
     // installs from — one artifact, two consumers.
-    if (request.method === 'GET' && url.pathname === '/releases/latest.json') {
-      return json({ name: 'bve', version: VERSION, bundle: '/releases/panel.b64', bundleSha256: await getBundleSha256() });
-    }
-    if (request.method === 'GET' && url.pathname === '/releases/panel.b64') {
-      return new Response(PANEL_CODE_B64, { headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+    // v1.5.1: with RELEASE_PATH set, the release artifacts live under an
+    // opaque prefix and the well-known /releases/* paths stop answering —
+    // a scanner can no longer download or even discover the panel bundle.
+    // The prefix is baked into each install's cfg.updateBase so updates work.
+    const relPrefix = releasePrefix(env);
+    if (relPrefix) {
+      if (request.method === 'GET' && url.pathname === relPrefix + '/latest.json') {
+        // bundle is relative to updateBase, so resolveBundleUrl(base+bundle)
+        // lands on <prefix>/panel.b64 — no doubled segment.
+        return json({ name: 'panel', version: VERSION, bundle: '/panel.b64', bundleSha256: await getBundleSha256() });
+      }
+      if (request.method === 'GET' && url.pathname === relPrefix + '/panel.b64') {
+        return new Response(PANEL_CODE_B64, { headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+      }
+      if (request.method === 'GET' && url.pathname.startsWith('/releases/')) {
+        return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain', ...SECURITY_HEADERS } });
+      }
+    } else {
+      if (request.method === 'GET' && url.pathname === '/releases/latest.json') {
+        return json({ name: 'panel', version: VERSION, bundle: '/releases/panel.b64', bundleSha256: await getBundleSha256() });
+      }
+      if (request.method === 'GET' && url.pathname === '/releases/panel.b64') {
+        return new Response(PANEL_CODE_B64, { headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } });
+      }
     }
     if (request.method === 'POST' && (url.pathname === '/api/verify' || url.pathname === '/api/install' || url.pathname === '/api/reset-password')) {
       const endpoint = url.pathname.slice('/api/'.length);
@@ -215,7 +278,7 @@ export default {
       if (installInFlight(accountId)) {
         return json({ ok: false, error: `An install for this account is already running — wait for it to finish before starting another.` }, 409);
       }
-      return installStream(token, accountId, data);
+      return installStream(token, accountId, { ...data, releaseBase: releasePrefix(env) ? 'https://' + url.host + releasePrefix(env) : '' });
     }
     return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain', ...SECURITY_HEADERS } });
   },

@@ -23,11 +23,14 @@ import { enc, dec, concatBytes, bytesEqual, toHex } from './util.js';
 
 const API = 'https://api.cloudflare.com/client/v4';
 
-// v1.4.2 (L4): maximum decompressed update-bundle size. A legitimate
-// panel bundle is far below this (tens of KB); anything larger is a
-// gzip bomb or a wrong file, and is rejected before it is held as a
-// string.
-export const MAX_BUNDLE_BYTES = 1024 * 1024;
+// v1.4.2 (L4): maximum decompressed update-bundle size, rejected before the
+// body is held as a string.
+// v1.5.1: this was 1 MiB, sized for the pre-hardening bundle ("tens of KB").
+// The shipped bundle is now BLA-hardened (~9.9 MB raw) and the wizard embeds
+// the raw text, so every in-panel update died with "too large". The cap only
+// has to be above the real artifact and below a decompression bomb; a Worker
+// cannot exceed Cloudflare's 10 MB script limit anyway.
+export const MAX_BUNDLE_BYTES = 16 * 1024 * 1024;
 
 // Read a stream to text, aborting as soon as `max` bytes have arrived.
 async function readCappedText(stream, max) {
@@ -70,8 +73,23 @@ export function isNewer(latest, current) {
 }
 
 export async function fetchManifest(fetchImpl, base = WIZARD_URL) {
-  const res = await fetchImpl(base.replace(/\/$/, '') + '/releases/latest.json');
-  if (!res.ok) throw new Error('update manifest fetch failed: HTTP ' + res.status);
+  const root = String(base || '').replace(/\/$/, '');
+  if (!root) throw new Error('no update base configured');
+  // v1.5.4 (audit P2-2): the wizard publishes the manifest at
+  // `<prefix>/latest.json` when RELEASE_PATH is set (it deliberately stops
+  // serving /releases/*), but this only ever asked for
+  // `<prefix>/releases/latest.json` — so every RELEASE_PATH install could
+  // never check or apply an in-panel update. Try the prefix-root path first,
+  // then the legacy layout, so both deployments work.
+  const candidates = [root + '/latest.json'];
+  if (!root.endsWith('/releases')) candidates.push(root + '/releases/latest.json');
+  let last = null;
+  let res = null;
+  for (const url of candidates) {
+    last = await fetchImpl(url);
+    if (last.ok) { res = last; break; }
+  }
+  if (!res) throw new Error('update manifest fetch failed: HTTP ' + (last ? last.status : 'n/a'));
   const m = await res.json();
   // v1.4.1 (M10): the manifest must carry the bundle's SHA-256
   // (bundleSha256, lowercase hex of the decoded bundle code) — the
@@ -107,7 +125,7 @@ export async function fetchBundleCode(fetchImpl, url, expectedSha256) {
   const b64 = (await res.text()).trim();
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  // v1.4.2 (L4): cap the DECOMPRESSED bundle at ~1 MB while streaming
+  // v1.4.2 (L4): cap the DECOMPRESSED bundle (16 MiB, see MAX_BUNDLE_BYTES) while streaming
   // it in, so a gzip bomb can never be held as a giant string in the
   // isolate. The read aborts (and the reader is cancelled) as soon as
   // the cap is passed, before the 1000-byte minimum and the SHA-256
@@ -152,13 +170,23 @@ export async function applyUpdate(cfg, fetchImpl) {
   const deploy = cfg.deploy;
   if (!token) throw new Error('no update token saved — paste a Cloudflare API token in the Update card first');
   if (!deploy || !deploy.accountId) throw new Error('deploy target unknown — re-run the wizard once so it can record how this panel was installed');
-  const base = (cfg.updateBase || WIZARD_URL).replace(/\/$/, '');
+  const base = String(cfg.updateBase || WIZARD_URL || '').replace(/\/$/, '');
+  if (!base) throw new Error('no update host configured — paste the wizard URL in the Update card first');
   const manifest = await fetchManifest(fetchImpl, base);
   if (!isNewer(manifest.version, VERSION)) return { updated: false, current: VERSION, latest: manifest.version };
   const bundleUrl = resolveBundleUrl(manifest, base);
-  const code = await fetchBundleCode(fetchImpl, bundleUrl, manifest.bundleSha256);
+  let code = await fetchBundleCode(fetchImpl, bundleUrl, manifest.bundleSha256);
+  // v1.5.1: the installer renames the KV binding to an opaque per-account
+  // name (K##########) by substituting the literal BVE_STORE in the code it
+  // deploys. The published release still says BVE_STORE, so uploading it
+  // verbatim on update would leave the worker reading a binding that does
+  // not exist — every request a 500. Apply the same substitution here.
+  const binding = (deploy.kvBinding || '').trim();
+  if (binding && binding !== 'BVE_STORE' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(binding)) {
+    code = code.split('BVE_STORE').join(binding);
+  }
   if (deploy.target === 'pages') {
-    const project = deploy.project || 'bve';
+    const project = deploy.project || deploy.script || 'panel';
     const form = new FormData();
     form.append('manifest', '{}');
     form.append('_worker.js', new Blob([code], { type: 'application/javascript' }), '_worker.js');
@@ -173,7 +201,7 @@ export async function applyUpdate(cfg, fetchImpl) {
     const form = new FormData();
     form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
     form.append('worker.js', new Blob([code], { type: 'application/javascript+module' }), 'worker.js');
-    await cfApi(fetchImpl, token, 'PUT', `/accounts/${deploy.accountId}/workers/scripts/bve`, form, true);
+    await cfApi(fetchImpl, token, 'PUT', `/accounts/${deploy.accountId}/workers/scripts/${deploy.script || 'panel'}`, form, true);
   }
   return { updated: true, from: VERSION, to: manifest.version };
 }
@@ -181,6 +209,34 @@ export async function applyUpdate(cfg, fetchImpl) {
 // Cron entry (weekly schedule set by the wizard for Worker installs;
 // Pages has no cron triggers, so Pages panels never reach this with a
 // schedule — manual updates only there). Toggle OFF by default.
+// v1.5.2: keep the scheduled invocation in step with the auto-update toggle.
+// The installer no longer sets a cron on every install (a weekly outbound
+// beacon that buys nothing when auto-update is off), so the panel owns the
+// schedule: ON installs it, OFF removes it. Best-effort — a missing or
+// under-scoped token, or a Pages install (which has no cron at all), is a
+// silent no-op, never a failed settings save.
+const CRON_EXPR = '17 4 * * 1';
+export async function syncSchedule(cfg, fetchImpl) {
+  const deploy = cfg && cfg.deploy;
+  const token = cfg && cfg.updateToken;
+  if (!deploy || !token) return { skipped: 'no deploy target or token' };
+  if (deploy.target === 'pages') return { skipped: 'pages install has no cron' };
+  const script = deploy.script || 'panel';
+  const base = `/accounts/${deploy.accountId}/workers/scripts/${script}/schedules`;
+  try {
+    if (cfg.autoUpdate === true) {
+      await cfApi(fetchImpl, token, 'PUT', base, [{ cron: CRON_EXPR }]);
+      return { ok: true, action: 'scheduled' };
+    }
+    // An empty array clears every trigger for this script.
+    await cfApi(fetchImpl, token, 'PUT', base, []);
+    return { ok: true, action: 'cleared' };
+  } catch (e) {
+    console.error('schedule sync failed:', String((e && e.message) || e));
+    return { error: String((e && e.message) || e) };
+  }
+}
+
 export async function runAutoUpdate(env, fetchImpl) {
   const { loadConfig } = await import('./config.js');
   const cfg = await loadConfig(env, true);
@@ -193,7 +249,7 @@ export async function runAutoUpdate(env, fetchImpl) {
     // v1.4.1: a failing weekly update used to vanish silently. Log it
     // so it shows up in Workers logs (the caller in index.js logs it
     // too); the returned {error} shape is unchanged.
-    console.error('bve auto-update failed:', String((e && e.message) || e));
+    console.error('auto-update failed:', String((e && e.message) || e));
     return { error: String((e && e.message) || e) };
   }
 }

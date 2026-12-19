@@ -2,3 +2,11 @@ node_modules/
 dist/
 wizard-hosted/panel-bundle.js
 *.log
+
+# BLA hardening intermediates (build artifacts, never committed)
+.bla-hardened/
+*.bla-manifest.json
+bla-harden-summary.json
+integrity-coverage.json
+dist/**/*.shielded.js
+dist/**/*.shielded.js.bla-manifest.json

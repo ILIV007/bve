@@ -2,6 +2,123 @@
 
 Agent: Rick
 
+## v1.5.9 — short remarks, owner toggles, release packaging (current) — 2026-12-19
+
+- **Short, clean remarks:** `🤿 Bve <n> · <how it connects>` — the tail is the clean IP,
+  `ss`, or the transport; Warp (🛡️) and Rescue (🛟) own their emoji and are the extra
+  entries. Domain variety kept (`www.speedtest.net` / `www.cloudflare.com` stay in the
+  pool); SNI variants follow the first fronted pair.
+- **Warp + Rescue toggles, on by default:** `warpEnabled` / `rescueEnabled` settings in
+  the panel and API; entries scale with `subCount` (`clamp(1..3, floor((n−23)/10)+1)`:
+  23→1, 33→2, 43→3). Default count **23**, cap **43**.
+- **Publish-audit P0 fixed:** auto-Warp on first panel view is non-blocking
+  (`warpInFlight` guard + `ctx.waitUntil`), so a cold X25519 keygen cannot blow the
+  Free-plan 10 ms CPU budget or race concurrent views.
+- **Theme:** panel, wizard and site moved back to the coral/orange-red palette
+  (dark `#f5654a`, light `#b23a28` for WCAG AA; secondary amber `#f6a94a`/`#b45309`).
+- **Clean wizard address:** wizard deployed as script `iv` →
+  `https://iv.ivbve.workers.dev/`; old random-named script deleted. A prefix-free
+  Pages project `ivbve` was also created (`https://ivbve.pages.dev/`). Note:
+  `workers.dev` cannot serve a bare `<subdomain>.workers.dev` without a script label.
+- **Release zips + tooling:** `npm run pack:release` builds
+  `bve-panel-1.5.9.zip`, `bve-wizard-1.5.9.zip`, `bve-1.5.9-source.zip` and
+  `SHA256SUMS.txt`; the packer validates each bundle against its BLA manifest
+  (`protectedSha256`, score ≥ 90) and refuses plain/stale artifacts. Standalone
+  `packaging/*/install.mjs` installers mirror the wizard's flow (opaque names, KV seed,
+  route enable, probe retries, 1101 self-heal, in-place update).
+- **Docs:** README, SETUP, CONFIGURATION, ARCHITECTURE, DEVELOPMENT and a coral-themed
+  GitHub Pages site (`docs/index.html`) written for v1.5.9. Full verify: **408 checks
+  green**.
+
+## v1.5.8 — port diversity, rescue always present — 2026-12-18
+
+- Wider port diversity across generated configs (extra TLS ports; fronted 443 stays first).
+- Rescue entries always append to the merged subscription set, so a prefix cut never drops
+  them.
+- Tests and verify gates updated; full verify green at **408 checks**.
+
+## v1.5.7 — remark "how", transport interleaving, Warp auto-provision — 2026-12-17
+
+- **Remark shape:** `🤿 Bve <n> · <how it connects>` — clean IP for fronted links,
+  otherwise the transport (`ws` / `xhttp` / `grpc`) or `ss`; no port and no scheme word.
+  Warp/Rescue keep their own emoji and shape (`🛡️ Bve Warp`, `🛡️ Bve Warp Pro`, `Bve Rescue <n>`; Rescue emoji changed to 🛟 in v1.5.9).
+- **Interleaved ordering:** fronted/domain pools interleaved 2:1, fronted 443 pair pinned
+  first, anchors kept on the first TLS port so every transport survives the `subCount`
+  cut; client profile tags match the remark (Silent keeps anonymous `proxy-N`).
+- More TLS ports; Rescue rides inside main subscriptions (toggleable internals); Warp
+  auto-provisions on first panel view.
+
+## v1.5.6 — code-free bot ownership — 2026-12-16
+
+- **First message wins:** the first private chat to message the bot becomes owner; no
+  binding code to copy. Groups/supergroups/channels can never claim, an existing owner is
+  never replaced, strangers get one refusal per isolate (bounded list), claim is one KV write.
+- Removed the bind-code API action and panel code card; i18n strings rewritten (9 langs).
+- Remarks gained the product name `Bve` (owner's call) — later refined in v1.5.7/v1.5.9.
+
+## v1.5.5 — Free plan + Telegram sub links — 2026-12-15
+
+- **Owner-only Telegram subscription delivery restored** (spoiler-wrapped, owner chat only,
+  token-gated webhook, single delivery path); no group/channel posting; Warp private key
+  never sent through Telegram.
+- **Cloudflare Free plan viable** (measured): salted SHA-256 password hash replaces PBKDF2
+  on the hot path (legacy PBKDF2 upgrades once on next login); global login-failure budget
+  only for legacy hashes; i18n payload trimmed to active language (~10 KB); QR penalty
+  rewrite (~3.5 ms); startup warm-up of crypto/format/inflate paths; wizard binding
+  substitution via `replaceAll` (0.7 ms).
+- Cron schedule is installed **only** when auto-update is on and a token + deploy exist.
+- Offline deploy gate `scripts/verify-deploy.mjs` (50 checks, `VERDICT: GO`).
+
+## v1.5.4 — security + Cloudflare audit fixes, resource budget — 2026-12-13
+
+- **Security audit (P2/P3):** empty port selection now really means none (`[]` not full
+  ladder); manifest fetch falls back to `<base>/latest.json` for `RELEASE_PATH` installs;
+  real shipped-token contrast checks; Silent neutralises names in Clash and Warp too;
+  FontShare beacon removed from login; wizard `/api/verify` rejects non-object JSON;
+  single byte-oriented constant-time compare.
+- **Cloudflare audit:** clean-IP scan depth default 3 / first 4 rings / 4 workers (≈24
+  requests, not 1200); unauthenticated `/api/*` returns generic 404; bot link publishing
+  removed then restored owner-only in v1.5.5; opaque rotate action keys; no hard-coded
+  wizard host (update base only from config); egress port allow-list (default 13 web ports,
+  `null` opts out, corrupt fails closed); per-isolate login tally exact across KV gaps.
+- **Wizard hardening guarantee:** wizard refuses to embed a plain panel (hardens if stale,
+  fails loudly otherwise).
+- **Resource audit v1.5.4b:** measured CPU/memory per path; BLA pinned to `balanced`
+  (same score 92, 0.17 MB gzip vs 1.30 MB for `bankrupt`, ~96 ms startup vs ~1.5 s).
+
+## v1.5.3 — redesign + link vault + clean-IP scanner — 2026-12-12
+
+- Full visual redesign (OpenClaw-style dark/light token system; coral/orange-red palette
+  restored in v1.5.9), single-disclosure language picker, English default, 9 languages.
+- **Link vault:** subscription links hidden behind a reveal button; Rescue and Silent live
+  in the reveal region.
+- In-browser clean-IP search and speed test; wizard UI refreshed.
+
+## v1.5.2 — quieter defaults — 2026-12-11
+
+- Auto-update cron created/removed only on toggle changes (no cron planted at install).
+- Further config migration guards (`applyDefaults`), egress checks and test updates.
+
+## v1.5.1 — deployed surface looks like a site — 2026-12-10
+
+- Opaque transport tokens under `/<securePath>/<routeSalt>/<token>`; legacy spelled paths
+  404 on fresh installs (old configs keep working).
+- Neutral A/B/C nomenclature in the panel UI and i18n client notes (9 languages); no
+  protocol names in the page or remarks.
+- Capability routes answer 404 for missing/wrong tokens; constant-time digest compare.
+- Private DoH route off by default; gRPC two-segment route fixed; legacy migration rules
+  for pre-1.5.0 configs; soft 404 option.
+
+## v1.5.0 — anti-fingerprint transport — 2026-12-09
+
+- Per-install random route segment + opaque route map; `?t=` capability token on
+  `/sub`, `/rescue`, `/qr`, `/dns-query`.
+- Cleartext proxy ports off on fresh installs; per-IP transport session limiter
+  (120/min, per isolate); per-install gRPC service name.
+- Opaque account resources: Worker/Pages/KV names + KV binding derived from
+  `sha256('res/v1:'+accountId)`; randomized panel display name; de-branded page.
+- Wizard always embeds the BLA-hardened panel bundle.
+
 ## v1.4.2 — security-review fixes (H1–H3, L1–L6) — 2026-11-25
 
 Fixes everything the 2026-11-25 hunt-skills security review of v1.4.1

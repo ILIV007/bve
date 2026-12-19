@@ -4,12 +4,15 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 
 import { md5, sha224Hex, sha256, toHex, enc, dec, concatBytes, parseUuid, formatUuid, b64decode } from '../src/util.js';
-import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX, KV_KEY, saveConfig, invalidateConfigCache } from '../src/config.js';
+import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX, MAX_CLEAN_IPS, KV_KEY, saveConfig, invalidateConfigCache, applyDefaults, WIZARD_URL, egressPortAllowed } from '../src/config.js';
 import { hashPassword, verifyPassword, signJwt, verifyJwt, revokeToken } from '../src/auth.js';
 import { evpBytesToKey, SsEncryptor, SsDecryptor, KEY_LEN } from '../src/protocols/ss.js';
 import { StreamBuffer, handleProxySession } from '../src/protocols/session.js';
-import { buildDescriptors, servedDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, fragmentFinalmask, descriptorToLink, filterLadder, echConfigList } from '../src/sub/engine.js';
+import { buildDescriptors, servedDescriptors, generateLinks, generateXray, generateSingbox, generateClash, generateRescueLinks, rescueDescriptors, fragmentFinalmask, descriptorToLink, filterLadder, echConfigList } from '../src/sub/engine.js';
 import { DEFAULT_CLEAN_IPS } from '../src/config.js';
+import { readFileSync } from 'node:fs';
+import * as botModule from '../src/bot.js';
+// panelPage is already imported below with the UI helpers
 import { qrMatrix, qrSvg } from '../src/qr.js';
 import { generateWireguardKeypair, wireguardPublicFromPrivate, registerWarp, warpConf } from '../src/warp.js';
 import { dialOutbound, nat64Address } from '../src/net.js';
@@ -173,7 +176,7 @@ test('descriptors: transports, ladder, clean-IP multiplication keeps SNI', () =>
   assert.ok(ds.some((d) => d.protocol === 'ss' && d.transport === 'ws'));
   const multiplied = ds.filter((d) => d.address === '104.16.132.229');
   assert.ok(multiplied.length >= 2);
-  for (const d of multiplied) { assert.equal(d.sni, HOST); assert.equal(d.hostHeader, HOST); assert.ok(d.path.includes(cfg.securePath)); }
+  for (const d of multiplied) { assert.ok(d.sni === HOST || (Array.isArray(cfg.frontingDomains) && cfg.frontingDomains.includes(d.sni)), 'unexpected sni ' + d.sni); assert.equal(d.hostHeader, HOST); assert.ok(d.path.includes(cfg.securePath)); }
 });
 
 test('variants: plain default fp, enhanced fp=unsafe, ech param', () => {
@@ -224,7 +227,11 @@ test('descriptor link paths match worker routes', () => {
   const cfg = testCfg();
   const d = buildDescriptors(cfg, HOST).find((x) => x.protocol === 'vless' && x.transport === 'ws' && x.port === 443 && x.address === HOST);
   const link = descriptorToLink(d, cfg, 'plain');
-  assert.ok(link.includes(`path=%2F${cfg.securePath}%2Fvless`));
+  const salt = cfg.routeSalt ? `%2F${cfg.routeSalt}` : '';
+  const tok = cfg.routeMap ? `%2F${cfg.routeMap.vless}` : '%2Fvless';
+  assert.ok(link.includes(`path=%2F${cfg.securePath}${salt}${tok}`), link);
+  const pathParam = decodeURIComponent((link.split('path=')[1] || '').split('&')[0]);
+  assert.ok(!/vless|trojan/i.test(pathParam), 'v1.5.1: no protocol word in the URL path');
 });
 
 // ---- v1.2.0: sub ordering, branding, defaults, QR ----
@@ -234,61 +241,99 @@ test('default clean IPs: field-proven pair leads, curated set of 8', () => {
   assert.equal(DEFAULT_CLEAN_IPS.length, 8);
 });
 
-test('ordering: fronted-443 block leads, host ladder next, non-443 clean IPs last', () => {
+test('ordering: the proven fronted pair leads, then IP and domain alternate 2:1 (v1.5.7)', () => {
   const cfg = defaultConfig();
   const ds = buildDescriptors(cfg, HOST);
-  const n = DEFAULT_CLEAN_IPS.length * 2; // vless + trojan per fronted IP
-  const lead = ds.slice(0, n);
-  for (const [i, d] of lead.entries()) {
+  // First two: the fronted 443 ws pair, address-only swap, the ADSL-proven shape.
+  for (const [i, d] of ds.slice(0, 2).entries()) {
     assert.notEqual(d.address, HOST);
     assert.equal(d.port, 443);
     assert.equal(d.tls, true);
     assert.equal(d.transport, 'ws');
-    assert.equal(d.protocol, i % 2 === 0 ? 'vless' : 'trojan');
+    assert.equal(d.protocol, i === 0 ? 'vless' : 'trojan');
     assert.equal(d.sni, HOST); // address-only swap
     assert.equal(d.hostHeader, HOST);
   }
-  assert.equal(lead[0].address, '172.67.190.1');
-  assert.equal(lead[2].address, '188.114.99.1');
-  // first host-direct descriptor follows the fronted block, at 443
-  const firstHost = ds[n];
-  assert.equal(firstHost.address, HOST);
-  assert.equal(firstHost.port, 443);
-  // every host-direct descriptor comes before nothing fronted; fronted all lead
-  const lastFrontedIdx = ds.map((d, i) => (d.address !== HOST ? i : -1)).filter((i) => i >= 0).pop();
-  assert.equal(lastFrontedIdx, n - 1);
+  assert.equal(ds[0].address, '172.67.190.1');
+  assert.equal(ds[1].address, '172.67.190.1');
+  // Third: a host-direct link, so a domain shape is on screen immediately.
+  assert.equal(ds[2].address, HOST);
+  assert.equal(ds[2].port, 443);
+  // v1.5.8: after the leading pair the pools alternate 1:1, so a 23-config cut
+  // covers both kinds and reaches deeper into the port ladder.
+  const ipCount = ds.filter((d) => d.address !== HOST).length;
+  const served = servedDescriptors(cfg, HOST);
+  for (let i = 2; i < served.length; i++) {
+    const wantDomain = (i - 2) % 2 === 0;
+    assert.equal(served[i].address === HOST, wantDomain, 'slot ' + i + ' should be ' + (wantDomain ? 'domain' : 'ip'));
+  }
+  assert.ok(ipCount >= 2, 'clean IPs are still represented');
+  assert.ok(ds.some((d) => d.address === HOST), 'domain links are represented');
+  // v1.5.8 (owner): the other TLS ports must be inside the default cut too —
+  // 2053 and 2096 specifically, plus Shadowsocks.
+  const servedPorts = new Set(servedDescriptors(cfg, HOST).map((d) => d.port));
+  for (const p of [8443, 2053, 2083, 2087, 2096]) assert.ok(servedPorts.has(p), 'port ' + p + ' missing from the default sub');
+  assert.ok(servedDescriptors(cfg, HOST).some((d) => d.protocol === 'ss'), 'Shadowsocks must be in the default sub');
+  const transports = new Set(servedDescriptors(cfg, HOST).map((d) => d.transport));
+  for (const tr of ['ws', 'xhttp', 'grpc']) assert.ok(transports.has(tr), 'transport ' + tr + ' missing from the default sub');
   // default route of xray output = first (fronted) descriptor
   const xray = generateXray(cfg, HOST, 'plain');
   assert.equal(xray.outbounds[0].settings.vnext[0].address, '172.67.190.1');
 });
 
-test('ordering: clean-IP entry pinned to a non-443 port sorts after the ladder', () => {
+test('ordering: a clean-IP entry on a non-443 port sorts after every 443 fronted one (v1.5.7)', () => {
   const cfg = testCfg(); // entries: 104.16.132.229 (443), 188.114.99.1:8443
   const ds = buildDescriptors(cfg, HOST);
   assert.equal(ds[0].address, '104.16.132.229');
   assert.equal(ds[0].port, 443);
   const idx8443 = ds.findIndex((d) => d.address === '188.114.99.1');
-  const idxSs = ds.findIndex((d) => d.protocol === 'ss');
-  assert.ok(idx8443 > idxSs, 'non-443 clean IP must come after SS/ladder blocks');
+  assert.ok(idx8443 > 0, 'the non-443 fronted entry is still served');
   assert.equal(ds[idx8443].port, 8443);
+  const last443Fronted = ds.map((d, i) => (d.address === '104.16.132.229' ? i : -1)).filter((i) => i >= 0).pop();
+  assert.ok(idx8443 > last443Fronted, 'non-443 clean IP must come after the 443 fronted block');
 });
 
-test('remarks are neutral (no brand in link names); rescue fronted via proven IPs (I)', () => {
+test('remarks are the mask + Bve + index + how it connects (v1.5.7); rescue fronted via proven IPs', () => {
   const cfg = defaultConfig();
   const links = generateLinks(cfg, HOST, 'plain');
-  for (const l of links.slice(0, 6)) {
-    const name = decodeURIComponent(l.split('#')[1]);
-    assert.ok(name.startsWith('VLESS · WS ·') || name.startsWith('TROJAN · WS ·'), name);
-    assert.ok(!name.includes('bve'), name);
+  const names = links.map((l) => decodeURIComponent(l.split('#')[1]));
+  // v1.5.8: the rescue pair rides along in every link list — shape checks differ.
+  const baseNames = names.filter((n) => n.startsWith('🤿'));
+  const rescueNames = names.filter((n) => n.startsWith('🛟'));
+  assert.equal(rescueNames.length, 1, 'rescue count scales with subCount: 23→1');
+  assert.deepEqual(rescueNames, ['🛟 Bve Rescue 1']);
+  assert.equal(baseNames.length, cfg.subCount, 'the counted set is unchanged — rescue is appended after the cut');
+  for (const name of baseNames) {
+    // Owner's call: the mask is the house mark, the tail says HOW it connects
+    // (clean IP or transport) so it is never empty, and the port is gone.
+    assert.match(name, /^🤿 Bve \d+ · .+$/, name);
+    assert.ok(!/[:]\d+/.test(name), 'no port in the remark: ' + name);
+    assert.ok(!/vless|trojan|shadowsock/i.test(name), 'no protocol word in remarks');
   }
+  for (const name of rescueNames) {
+    assert.ok(!/[:]\d+/.test(name), 'no port in the rescue remark: ' + name);
+    assert.ok(!/vless|trojan|shadowsock/i.test(name), 'no protocol word in rescue remarks');
+  }
+  // v1.5.7 fixes the real complaint: an install with many clean IPs used to fill
+  // every slot with IP links and never serve a single domain link.
+  const ways = baseNames.map((n) => n.split('· ')[1]);
+  const ipWays = ways.filter((w) => w === 'clean IP').length;
+  const domainWays = ways.filter((w) => /^(ws|xhttp|grpc|ss)$/.test(w)).length;
+  assert.ok(ipWays > 0, 'clean-IP links are still there');
+  assert.ok(domainWays > 0, 'domain links are back in the subscription');
+  assert.ok(new Set(ways.filter((w) => /^(ws|xhttp|grpc|ss)$/.test(w))).size >= 3, 'the domain links are not all one transport: ' + JSON.stringify([...new Set(ways)]));
   const clash = generateClash(cfg, HOST, 'plain');
-  assert.match(clash, /VLESS · WS · 172\.67\.190\.1 · 443/);
-  assert.ok(!clash.includes('🪼 bve'), 'no brand in clash output');
+  assert.match(clash, /🤿 Bve 1/);
   assert.match(clash, /MATCH,main/);
   const rescue = generateRescueLinks(cfg, HOST);
-  assert.equal(rescue.length, 2);
+  assert.equal(rescue.length, 1);
   assert.match(rescue[0], /@172\.67\.190\.1:443\?/);
-  assert.match(rescue[1], /@188\.114\.99\.1:443\?/);
+  // Rescue names follow the same shape and still carry no address.
+  for (const l of rescue) {
+    const name = decodeURIComponent(l.split('#')[1]);
+    assert.match(name, /Bve Rescue/, name);
+    assert.ok(!/\d+\.\d+\.\d+\.\d+/.test(name), name);
+  }
   const bare = defaultConfig(); bare.cleanIPs = [];
   const rescueBare = generateRescueLinks(bare, HOST);
   assert.equal(rescueBare.length, 1);
@@ -340,12 +385,13 @@ test('warp registration parses config; conf renders Amnezia noise', async () => 
 });
 
 test('v1.3: subCount pattern is 10n+3 within the cap', () => {
-  assert.deepEqual(subCountOptions(), [13, 23, 33, 43, 53, 63, 73, 83, 93, 103]);
-  assert.equal(SUB_COUNT_MAX, 103);
+  assert.deepEqual(subCountOptions(), [13, 23, 33, 43]);
+  assert.equal(SUB_COUNT_MAX, 43);
   assert.equal(validSubCount(23), 23);
   assert.equal(validSubCount('33'), 33);
   assert.equal(validSubCount(13), 13);
-  assert.equal(validSubCount(103), 103);
+  assert.equal(validSubCount(43), 43);
+  assert.equal(validSubCount(53), null);
   assert.equal(validSubCount(24), null);
   assert.equal(validSubCount(3), null);
   assert.equal(validSubCount(113), null);
@@ -361,13 +407,22 @@ test('v1.3: served set is a strict priority prefix of the full pool', () => {
   assert.equal(served.length, Math.min(23, all.length));
   assert.deepEqual(served, all.slice(0, served.length), 'prefix — fill follows priority order, never reorders');
   const links = generateLinks(cfg, HOST, 'plain');
-  assert.equal(links.length, served.length, 'links honour the count (no warp in this cfg)');
-  assert.equal(generateXray(cfg, HOST, 'plain').outbounds.filter((o) => o.tag.startsWith('proxy-')).length, served.length);
-  assert.equal(generateSingbox(cfg, HOST, 'plain').outbounds.filter((o) => o.tag.startsWith('proxy-')).length, served.length);
+  const rescueCount = rescueDescriptors(cfg, HOST).length;
+  assert.equal(links.length, served.length + rescueCount, 'links honour the count plus the rescue pair (no warp in this cfg)');
+  // v1.5.7: tags are the remarks now, so count by protocol/type, not tag prefix.
+  const isProxy = (o) => ['vless', 'trojan', 'shadowsocks'].includes(o.protocol || o.type);
+  assert.equal(generateXray(cfg, HOST, 'plain').outbounds.filter(isProxy).length, served.length + rescueCount);
+  assert.equal(generateSingbox(cfg, HOST, 'plain').outbounds.filter(isProxy).length, served.length + rescueCount);
+  // Silent must not leak the names into the tags.
+  assert.equal(generateXray(cfg, HOST, 'silent').outbounds.filter((o) => String(o.tag).startsWith('proxy-')).length, served.length + rescueCount);
+  // Opt-out works: no rescue entries anywhere.
+  const noRescue = { ...cfg, rescueInSub: false };
+  assert.equal(generateLinks(noRescue, HOST, 'plain').length, servedDescriptors(noRescue, HOST).length);
+  assert.equal(generateXray(noRescue, HOST, 'plain').outbounds.filter(isProxy).length, servedDescriptors(noRescue, HOST).length);
   assert.ok(generateClash(cfg, HOST, 'plain').split('\n').filter((l) => l.startsWith('  - {')).length >= served.length);
-  // Count above the pool size serves everything, unpadded.
-  cfg.subCount = 103;
-  assert.equal(servedDescriptors(cfg, HOST).length, all.length);
+  // The cap serves the pool prefix, unpadded (never more than the pool).
+  cfg.subCount = SUB_COUNT_MAX;
+  assert.equal(servedDescriptors(cfg, HOST).length, Math.min(SUB_COUNT_MAX, all.length));
   // The default sub still LEADS with the fronted-443 block.
   cfg.subCount = 23;
   const first = generateLinks(cfg, HOST, 'plain')[0];
@@ -395,9 +450,10 @@ test('v1.3: sweep settings thread through (ECH name, fingerprint, port filter)',
   cfg.fingerprint = 'firefox';
   assert.ok(generateLinks(cfg, HOST, 'plain').some((l) => l.includes('fp=firefox')), 'fingerprint setting reaches links');
   assert.deepEqual(filterLadder([443, 8443, 2053], [8443]), [8443]);
-  assert.deepEqual(filterLadder([443, 8443], []), [443, 8443], 'empty selection falls back to the full ladder');
-  assert.deepEqual(filterLadder([443, 8443], [9999]), [443, 8443], 'a selection emptying the ladder falls back');
+  assert.deepEqual(filterLadder([443, 8443], []), [], 'v1.5.0: an empty selection means no ports');
+  assert.deepEqual(filterLadder([443, 8443], [9999]), [], 'unknown ports are never silently re-enabled');
   cfg.portsTls = [443];
+  cfg.portsPlain = [...PORT_LADDER_PLAIN]; // v1.5.0: plain ports are off by default — opt in here
   const ds = buildDescriptors(cfg, HOST);
   assert.ok(ds.filter((d) => d.tls && d.address === HOST).every((d) => d.port === 443 || d.protocol === 'ss'), 'TLS ladder filtered to 443');
 });
@@ -408,7 +464,7 @@ import { panelPage, loginPage } from '../src/ui.js';
 test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
   assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
   const keys = Object.keys(STRINGS.en);
-  assert.equal(keys.length, 175, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code)');
+  assert.equal(keys.length, 199, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code + 4 v1.5.2 link vault + 5 v1.5.3 scan/hint + 1 v1.5.4 egress)');
   for (const l of LANGS) {
     for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
     assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');
@@ -422,10 +478,11 @@ test('ui: panel renders in every language with accordion subs, raw card, clients
   for (const l of LANGS) {
     const c = testCfg(); c.lang = l.code; c.version = '1.4.0';
     const html = panelPage(c, HOST);
-    assert.ok(html.includes('<details class="acc"'), `${l.code}: variant accordions present`);
-    assert.ok(html.includes('RAW'), `${l.code}: raw subscription card present`);
+    assert.ok(html.includes('class="pick on"') && html.includes('data-variant='), `${l.code}: variant picker present`);
+    assert.ok(html.includes('rawsub'), `${l.code}: raw subscription entry present`);
     assert.ok(html.includes('data-pane="clients"'), `${l.code}: clients tab present`);
-    assert.ok(html.includes('https://t.me/ILIVIR3'), `${l.code}: channel link present`);
+    assert.ok(!html.includes('t.me/ILIVIR3'), `${l.code}: no channel link (v1.5.0 de-branding)`);
+    assert.ok(!/t\.me|@ILIVIR3/i.test(html), `${l.code}: no channel branding`);
     assert.ok(html.includes('github.com/2dust/v2rayNG'), `${l.code}: client repo links present`);
     assert.ok(html.includes(`data-lang="${l.code}" class="on"`), `${l.code}: switcher marks the active language`);
     const lp = loginPage(c);
@@ -438,22 +495,22 @@ test('v1.4.1 (M12/M13/M14/M15/M16): panel strings live in STRINGS, rescue closed
   const errKeys = ['errDohBodyTooLarge', 'errMissingDnsParam', 'errDohUpstream', 'errNoMeasurements', 'errUnknownUpdateAction', 'errUnknownBotAction', 'errPasswordTooShort', 'errCurrentPasswordIncorrect', 'errUnknownCredential', 'errUnknownAction', 'errWarpAlreadyConfigured', 'errUnauthorised', 'errNoUpdateToken', 'errDeployTargetUnknown', 'errUpdateManifestFetch', 'errUpdateManifestMalformed', 'errUpdateBundleFetch', 'errUpdateBundleEmpty', 'errUpdateBundleHash', 'errUpdateBundleHttps', 'errUpdateBundleOrigin', 'errUpdateBundleMalformed', 'errBotTokenMissing', 'errTelegramApi', 'errWarpRegistration', 'errCloudflareApi', 'errTooManyAttempts', 'errInvalidLogin'];
   for (const k of errKeys) for (const l of LANGS) assert.notEqual(t(l.code, k), k, `${l.code}: ${k} must be translated`);
   assert.equal(t('fa', 'errWarpAlreadyConfigured'), 'وارپ قبلاً پیکربندی شده است');
-  assert.equal(t('fa', 'errPasswordTooShort'), 'رمز جدید باید حداقل ۸ کاراکتر باشد');
+  assert.equal(t('fa', 'errPasswordTooShort'), 'رمز جدید باید حداقل ۱۴ کاراکتر باشد');
   // M15: the unauthenticated login page carries its own ?lang= switcher
   // and uses the (previously dead) loginTitle key as its heading.
   const c = testCfg(); c.lang = 'en'; c.version = '1.4.0';
   const lp = loginPage(c);
-  for (const l of LANGS) assert.ok(lp.includes(`href="?lang=${l.code}"`), `login switcher links ?lang=${l.code}`);
-  assert.ok(lp.includes('<h2>Login</h2>'), 'login heading uses loginTitle');
-  assert.ok(!lp.includes('<h2>Sign in</h2>'), 'signin stays on the button only');
+  for (const code of ['en','fa','ar']) assert.ok(lp.includes(`href="?lang=${code}"`), `login compact lang link ?lang=${code}`);
+  assert.ok(new RegExp('<h2><span aria-hidden="true">[^<]+</span> ' + STRINGS.en.loginTitle + '</h2>').test(lp), 'login heading uses loginTitle (with a decorative glyph)');
+  assert.ok(!lp.includes(`<h2>${STRINGS.en.signin}</h2>`), 'signin stays on the button only');
   // M12/M13/M14/M16 + M5 UI: rescue closed, Plain open with translated
   // headings, full plain ladder as chips, translated client notes.
   for (const l of LANGS) {
     const cc = testCfg(); cc.lang = l.code; cc.version = '1.4.0';
     const html = panelPage(cc, HOST);
-    assert.ok(!html.includes('<details class="acc accent" open>'), `${l.code}: rescue accordion closed by default (M12)`);
-    assert.ok(html.includes('<details class="acc" open>'), `${l.code}: plain accordion stays open`);
-    assert.ok(html.includes(`<h3>${STRINGS[l.code].plain}</h3>`), `${l.code}: variant heading translated (M13)`);
+    assert.ok(html.includes('data-qr="/'), `${l.code}: QR affordances present`);
+    assert.ok(/class="pick on"[^>]*data-variant="plain"/.test(html), `${l.code}: plain is the default variant`);
+    assert.ok(html.includes(STRINGS[l.code].plain), `${l.code}: variant label translated (M13)`);
     for (const p of PORT_LADDER_PLAIN) assert.ok(html.includes(`data-ports-plain value="${p}"`), `${l.code}: plain chip :${p} (M5)`);
     assert.ok(html.includes(STRINGS[l.code].noteV2rayNGAndroid), `${l.code}: client notes translated (M14)`);
     assert.ok(html.includes(STRINGS[l.code].autoUpdateWeekly), `${l.code}: auto-update label translated (M16)`);
@@ -465,7 +522,7 @@ test('v1.4.1 (M12/M13/M14/M15/M16): panel strings live in STRINGS, rescue closed
   assert.ok(en.includes('sing-box-for-apple/releases'), 'SFM links to the Releases page, not the repo root');
   assert.ok(en.includes('Paste a token (Workers Scripts: Edit · KV Storage: Edit)'), 'update-token placeholder comes from tokenPlaceholder');
 });
-import { loginRateLimited, recordLoginFailure, recordLoginSuccess, rateLimited, recordFailure, recordSuccess } from '../src/auth.js';
+import { loginRateLimited, recordLoginFailure, recordLoginSuccess, rateLimited, recordFailure, recordSuccess, globalLoginLimited, recordGlobalLoginFailure } from '../src/auth.js';
 import { splitEndpoint, warpLink } from '../src/warp.js';
 import { dohExchange } from '../src/protocols/session.js';
 import { handleDoh } from '../src/index.js';
@@ -473,6 +530,7 @@ import { PORT_LADDER_PLAIN } from '../src/config.js';
 
 test('v1.4.1 (M5): the full plain port ladder is used, not just 80/8080', () => {
   const cfg = testCfg();
+  cfg.portsPlain = [...PORT_LADDER_PLAIN]; // v1.5.0: plain ports ship off by default
   const ds = buildDescriptors(cfg, HOST);
   for (const p of [80, 8080, 8880, 2052, 2082, 2086, 2095]) {
     assert.ok(ds.some((d) => !d.tls && d.port === p && d.protocol === 'vless'), `plain VLESS :${p} present`);
@@ -506,6 +564,29 @@ test('v1.4.1: malformed password salt never verifies (no NaN->0 fallback)', asyn
   assert.equal(await verifyPassword('anything', 'abc', '00'), false, 'odd-length hex');
   assert.equal(await verifyPassword('anything', '', '00'), false);
   await assert.rejects(() => hashPassword('x', 'zz'), /invalid password salt/);
+});
+
+test('v1.5.4b: a global failure budget stops the password hash even across fresh IPs', async () => {
+  // The per-IP limiter gives every new address 8 free PBKDF2 verifies (~250 ms
+  // of CPU each). The global budget is what bounds a botnet; 60 failures in the
+  // hour block every further attempt, so the hash is never reached.
+  const kv = makeListKv();
+  const now = Date.UTC(2031, 0, 1, 3); // its own window, so other tests cannot pollute it
+  for (let i = 0; i < 60; i++) {
+    assert.equal(await globalLoginLimited(kv, now), false, 'under the budget before failure ' + (i + 1));
+    await recordGlobalLoginFailure(kv, now);
+    await recordLoginFailure('10.0.' + Math.floor(i / 250) + '.' + (i % 250), kv);
+  }
+  assert.equal(await globalLoginLimited(kv, now), true, '61st attempt in the hour is refused');
+  assert.equal(await globalLoginLimited(kv, now + 3600_000), false, 'the next hour starts clean');
+});
+
+test('v1.5.4b: a KV outage in the global budget fails open (owner is not locked out)', async () => {
+  const broken = { get: async () => { throw new Error('kv down'); }, put: async () => { throw new Error('kv down'); } };
+  const now = Date.UTC(2032, 0, 1, 3); // a window no other test touches
+  assert.equal(await globalLoginLimited(broken, now), false, 'a throwing store must not lock the owner out');
+  await recordGlobalLoginFailure(broken, now); // must not throw either
+  assert.equal(await globalLoginLimited({}, now + 3600_000), false, 'no store at all is not a lockout');
 });
 
 test('v1.4.1 (M8): login rate limit is KV-backed when a store is passed', async () => {
@@ -660,7 +741,8 @@ test('v1.4.2 (L2): password-change attempts are rate-limited per session', async
 test('v1.4.1 (M11): IPv6 clean IPs are bracketed in links and quoted in Clash', () => {
   const cfg = testCfg();
   cfg.cleanIPs = ['2001:db8::1', '[2606:4700:4700::1111]:8443#v6'];
-  cfg.subCount = 103; // the :8443 entry sorts after the ladder, past the default 23-cut
+  cfg.portsTls = [443, 8443]; // keep the pool inside the 43-config cap
+  cfg.subCount = SUB_COUNT_MAX; // the :8443 entry sorts after the ladder, past the default 23-cut
   const links = generateLinks(cfg, HOST, 'plain');
   const v6links = links.filter((l) => l.includes('2001:db8'));
   assert.ok(v6links.length > 0);
@@ -696,7 +778,7 @@ test('v1.4.1: an invalid subCount falls back to the default 23, not the full poo
 test('v1.4.1: SS userinfo is base64url (no / or =)', () => {
   const cfg = testCfg();
   cfg.ssPassword = '????????????????';
-  cfg.subCount = 103; // SS descriptors sit past the default 23-cut
+  cfg.subCount = 43; // SS descriptors sit past the default 23-cut
   const links = generateLinks(cfg, HOST, 'plain').filter((l) => l.startsWith('ss://'));
   assert.ok(links.length > 0);
   for (const l of links) {
@@ -705,19 +787,31 @@ test('v1.4.1: SS userinfo is base64url (no / or =)', () => {
   }
 });
 
-test('v1.4.1: Warp counts align — 2 links and 2 outbounds in every format', () => {
+test('v1.5.9: Warp/Rescue counts scale with subCount (23→1 each, 33→2, 43→3)', () => {
   const cfg = testCfg();
   cfg.warp = { privateKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', publicKey: 'x', peerPublicKey: 'peerkey=', accountId: 'a', addressV4: '172.16.0.2', addressV6: 'fd01::2', reserved: [0, 0, 0], endpoint: 'engage.cloudflareclient.com:2408' };
   const links = generateLinks(cfg, HOST, 'plain');
-  assert.equal(links.filter((l) => l.startsWith('wireguard://')).length, 2);
+  assert.equal(links.filter((l) => l.startsWith('wireguard://')).length, 1);
   const xray = generateXray(cfg, HOST, 'plain');
-  assert.deepEqual(xray.outbounds.filter((o) => o.protocol === 'wireguard').map((o) => o.tag), ['warp', 'warp-pro']);
+  assert.deepEqual(xray.outbounds.filter((o) => o.protocol === 'wireguard').map((o) => o.tag), ['warp']);
   const sb = generateSingbox(cfg, HOST, 'plain');
-  assert.deepEqual(sb.outbounds.filter((o) => o.type === 'wireguard').map((o) => o.tag), ['warp', 'warp-pro']);
-  assert.ok(sb.outbounds.find((o) => o.type === 'selector').outbounds.includes('warp-pro'));
+  assert.deepEqual(sb.outbounds.filter((o) => o.type === 'wireguard').map((o) => o.tag), ['warp']);
+  assert.ok(sb.outbounds.find((o) => o.type === 'selector').outbounds.includes('warp'));
   const clash = generateClash(cfg, HOST, 'plain');
   assert.match(clash, /name: 'Warp'/);
-  assert.match(clash, /name: 'Warp Pro'/);
+  // scale check: 33 -> 2, 43 -> 3
+  cfg.cleanIPs = ['172.67.190.1', '188.114.99.1', '104.16.132.229'];
+  cfg.subCount = 33;
+  assert.equal(generateLinks(cfg, HOST, 'plain').filter((l) => l.startsWith('wireguard://')).length, 2);
+  assert.equal(generateRescueLinks(cfg, HOST).length, 2);
+  cfg.subCount = 43;
+  assert.equal(generateLinks(cfg, HOST, 'plain').filter((l) => l.startsWith('wireguard://')).length, 3);
+  assert.equal(generateRescueLinks(cfg, HOST).length, 3);
+  // toggles
+  cfg.warpEnabled = false;
+  assert.equal(generateLinks(cfg, HOST, 'plain').filter((l) => l.startsWith('wireguard://')).length, 0);
+  cfg.rescueEnabled = false;
+  assert.equal(generateRescueLinks(cfg, HOST).length, 0);
 });
 
 test('Trojan session: wrong password is dropped (constant-time compare)', async () => {
@@ -770,4 +864,170 @@ test('v1.4.1: DoH route caps bodies, forces content-type, turns upstream failure
     res = await handleDoh(req, { dohUpstream: 'https://dns.example.com/dns-query', lang: 'en' });
     assert.equal(res.status, 502);
   } finally { globalThis.fetch = origFetch; }
+});
+
+// ---- v1.5.4: no third-party beacon, capped list, silent variant ----
+test('v1.5.4: the login page loads nothing from a third party', () => {
+  const c = testCfg();
+  const lp = loginPage(c);
+  const hosts = [...new Set([...lp.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]))];
+  assert.deepEqual(hosts, [], 'a panel login must not announce itself to a third party: ' + hosts.join(','));
+  assert.ok(!/fontshare|googleapis|gstatic|cdn\./i.test(lp), 'no remote font/CDN on the login page');
+});
+
+test('v1.5.4: parseCleanIPList clamps to MAX_CLEAN_IPS and keeps the head', () => {
+  const lines = Array.from({ length: 500 }, (_, i) => `104.${16 + (i % 8)}.${i % 256}.${(i % 250) + 1}`);
+  const out = parseCleanIPList(lines.join('\n'));
+  assert.equal(out.length, MAX_CLEAN_IPS);
+  assert.equal(out[0].address, lines[0], 'the curated head survives, not a random tail');
+});
+
+test('v1.5.4: the silent variant serves the same configs with no remark', () => {
+  const c = testCfg();
+  const plain = generateLinks(c, HOST, 'plain');
+  const silent = generateLinks(c, HOST, 'silent');
+  assert.equal(silent.length, plain.length, 'same descriptor set');
+  for (let i = 0; i < plain.length; i++) {
+    assert.equal(silent[i].split('#')[0], plain[i].split('#')[0], 'only the fragment may differ: ' + i);
+    assert.ok(plain[i].split('#')[1] && plain[i].split('#')[1].length > 0, 'plain keeps its remark');
+    assert.equal(silent[i].split('#')[1], '', 'silent carries an empty remark');
+  }
+});
+
+// ---- v1.5.4: audit findings (P2-1 fail-open, P2-2 manifest path, P3-1 silent) ----
+test('v1.5.4 (P2-1): unchecked-every-port must mean no ports, not the full ladder', () => {
+  const cfg = testCfg();
+  // [] is what the Settings UI sends when the owner unticks everything.
+  cfg.portsPlain = [];
+  const plain = buildDescriptors(cfg, HOST).filter((d) => !d.tls);
+  assert.equal(plain.length, 0, 'no cleartext proxy configs may survive an explicit empty selection');
+  // null still means "full ladder" — the all-checked case must not regress.
+  // (buildDescriptors, not servedDescriptors: the 23-slot slice is all TLS.)
+  cfg.portsPlain = null;
+  assert.ok(buildDescriptors(cfg, HOST).some((d) => !d.tls), 'null keeps the full ladder');
+});
+
+test('v1.5.4 (P2-1): filterLadder distinguishes null, [], and a subset', () => {
+  const ladder = [443, 8443, 2053];
+  assert.deepEqual(filterLadder(ladder, null), ladder);
+  assert.deepEqual(filterLadder(ladder, []), []);
+  assert.deepEqual(filterLadder(ladder, [8443]), [8443]);
+  assert.deepEqual(filterLadder(ladder, 'bogus'), [], 'a corrupt value fails closed');
+});
+
+test('v1.5.4 (P3-1): silent is silent in every format, including Warp', () => {
+  const c = testCfg();
+  c.warp = { endpoint: 'engage.cloudflareclient.com:2408', privateKey: 'a', peerPublicKey: 'b', addressV4: '172.16.0.2', reserved: [0, 0, 0] };
+  const silent = generateLinks(c, HOST, 'silent');
+  for (const link of silent) assert.equal(link.split('#')[1], '', 'every silent link has an empty remark: ' + link.slice(0, 40));
+  const clash = generateClash(c, HOST, 'silent');
+  assert.ok(!/cfg 1 ·/.test(clash), 'silent Clash must not carry the descriptive proxy names');
+  assert.ok(!/name: '.*Warp/.test(clash), 'silent Clash must not carry Warp names');
+});
+
+// ---- v1.5.4: Cloudflare-sensitivity review (P1-1 scan, P1-2 oracle, P2-6 egress) ----
+test('v1.5.4 (P2-6): the proxy path refuses destinations outside the allow-list', async () => {
+  const dialled = [];
+  const dial = async (h, p) => { dialled.push(p); return 'socket'; };
+  // default config: the standard web ports are reachable…
+  await dialOutbound('example.com', 443, defaultConfig(), { dial });
+  assert.deepEqual(dialled, [443]);
+  // …and an arbitrary port is refused before any socket is opened.
+  await assert.rejects(() => dialOutbound('example.com', 22, defaultConfig(), { dial }), /egress port not allowed/);
+  assert.deepEqual(dialled, [443], 'no dial happened for the refused port');
+  // an owner who needs everything can opt out explicitly.
+  const open = { ...defaultConfig(), egressPorts: null };
+  await dialOutbound('example.com', 22, open, { dial });
+  assert.deepEqual(dialled, [443, 22]);
+  // a corrupt value fails closed.
+  await assert.rejects(() => dialOutbound('example.com', 443, { ...defaultConfig(), egressPorts: 'x' }, { dial }), /egress port not allowed/);
+});
+
+test('v1.5.4 (P2-6): applyDefaults sanitises egressPorts and keeps an explicit null', () => {
+  const a = applyDefaults({ ...defaultConfig(), egressPorts: [443, 'x', 70000, -1, 443] });
+  assert.deepEqual(a.egressPorts, [443], 'only valid, deduped ports survive');
+  assert.equal(applyDefaults({ ...defaultConfig(), egressPorts: null }).egressPorts, null, '"any port" survives as null');
+  assert.equal(applyDefaults({ ...defaultConfig(), egressPorts: undefined }).egressPorts, null, 'undefined becomes null (opt-in to any)');
+});
+
+test('v1.5.4b: a corrupt egressPorts fails CLOSED, never back to "any port"', () => {
+  // The old sanitiser mapped any non-array to null, and null means allow every
+  // port — so one bad character in KV silently re-opened the unlimited relay
+  // the allow-list exists to prevent. Only an explicit null may opt out now.
+  for (const bad of ['443,8443', 443, {}, true, 'null', [[]]]) {
+    const cfg = applyDefaults({ ...defaultConfig(), egressPorts: bad });
+    assert.deepEqual(cfg.egressPorts, [], 'corrupt value for ' + JSON.stringify(bad) + ' must deny, not allow-all');
+    assert.equal(egressPortAllowed(443, cfg), false, 'nothing dials with a corrupt list');
+  }
+  // A non-empty array of junk keeps the same fail-closed direction.
+  const junk = applyDefaults({ ...defaultConfig(), egressPorts: ['x', 0, 99999] });
+  assert.deepEqual(junk.egressPorts, []);
+  assert.equal(egressPortAllowed(443, junk), false);
+});
+
+test('v1.5.4b: every fetchManifest call passes the configured update base', () => {
+  // v1.5.4 removed the hard-coded wizard host, but left two callers that passed
+  // no base at all — so fetchManifest threw 'no update base configured' and the
+  // panel's update check answered 502 forever. The base now comes from the
+  // config the installer wrote; this guard keeps the next caller honest.
+  const idx = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  const bot = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  assert.match(idx, /fetchManifest\(fetch, cfg\.updateBase\)/);
+  assert.match(bot, /fetchManifest\(deps\.fetch \|\| fetchImpl, cfg\.updateBase\)/);
+  assert.ok(!/fetchManifest\(fetch\)/.test(idx), 'no call may rely on the removed default');
+  assert.ok(!/fetchManifest\(deps\.fetch \|\| fetchImpl\)/.test(bot), 'no call may rely on the removed default');
+});
+
+test('v1.5.4 (P1-1): the clean-IP scanner cannot emit a bulk trace sweep', () => {
+  const html = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
+  // depth is a small sampled ring, not a range walk
+  assert.match(html, /id="scanDepth"[^>]*max="12"[^>]*value="3"/);
+  assert.match(html, /Math\.min\(12,/, 'the handler clamps to the same ceiling');
+  // at most four published rings unless the owner ticks "all ranges"
+  assert.match(html, /scanAll'\)\.checked \? allRanges : allRanges\.slice\(0, 4\)/);
+  // four workers, not eight
+  assert.match(html, /length: 4 \}, worker\)/);
+  assert.ok(!/length: 8 \}, worker\)/.test(html));
+});
+
+test('v1.5.4 (P1-2): the panel treats an unauthenticated /api 404 as an expired session', () => {
+  const html = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
+  assert.match(html, /if \(r\.status === 404\) \{ location\.href = '\/' \+ SP \+ '\/login'; return \{ ok: false \}; \}/);
+});
+
+test('v1.5.5: the bot hands the owner links and never builds one for a stranger', () => {
+  // v1.5.4b removed link delivery entirely. That was an over-correction: the
+  // Cloudflare exposure was a bot that answers anybody, and this one refuses
+  // every chat but cfg.botChatId (asserted in tests/bot.test.mjs). Delivery is
+  // therefore an owner feature again, with the ink hidden behind a spoiler.
+  const src = readFileSync(new URL('../src/bot.js', import.meta.url), 'utf8');
+  assert.ok(!/SUBSCRIPTIONS_MOVED/.test(src), 'the refusal notice is gone');
+  assert.match(src, /function subUrl\(/, 'the bot builds subscription URLs again');
+  assert.match(src, /async function sendSubmission\(/, 'one delivery path for every entry point');
+  assert.match(src, /spoiler\(/, 'and it is always spoiler-wrapped');
+});
+
+test('v1.5.4 (P2-1): the served panel HTML carries no protocol word', () => {
+  const html = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
+  for (const word of ['vless', 'trojan', 'shadowsocks', 'vmess', 'xhttp', 'grpc']) {
+    assert.ok(!new RegExp(word, 'i').test(html), `panel HTML leaks "${word}"`);
+  }
+});
+
+test('v1.5.4 (P2-4): no hard-coded wizard host in shipped code', () => {
+  assert.equal(WIZARD_URL, '', 'the installer records cfg.updateBase instead');
+  const cfgSrc = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8');
+  assert.ok(!/workers\.dev/.test(cfgSrc.split('\n').slice(0, 40).join('\n')), 'no default host constant');
+});
+
+test('v1.5.4: the login limiter is exact within one isolate even with a KV gap', async () => {
+  // KV that never returns the keys it stored — the worst case for a
+  // read-after-write counter. The per-isolate tally must still cap at 8.
+  const blindKv = { list: async () => ({ keys: [], list_complete: true }), put: async () => {}, delete: async () => {} };
+  const ip = 'test-' + Math.random();
+  assert.equal(await loginRateLimited(ip, blindKv), false);
+  for (let i = 0; i < 8; i++) await recordLoginFailure(ip, blindKv);
+  assert.equal(await loginRateLimited(ip, blindKv), true, 'the 9th attempt is refused');
+  await recordLoginSuccess(ip, blindKv);
+  assert.equal(await loginRateLimited(ip, blindKv), false, 'a success clears the tally');
 });

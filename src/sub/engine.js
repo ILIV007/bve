@@ -6,20 +6,37 @@ import { b64encodeText, b64urlText, enc } from '../util.js';
 import { PORT_LADDER_TLS, PORT_LADDER_PLAIN, SUB_COUNT_DEFAULT, orderedCleanIPEntries, validSubCount } from '../config.js';
 import { warpLink, splitEndpoint, bracketHost } from '../warp.js';
 
-export const VARIANTS = ['plain', 'enhanced', 'ech'];
+export const VARIANTS = ['plain', 'enhanced', 'ech', 'silent'];
 export const ECH_CONFIG_LIST = 'cloudflare-ech.com+udp://1.1.1.1';
 // v1.3.0 (BPB sweep): the ECH server name is a panel setting.
 export function echServerName(cfg) { return (cfg && cfg.echServerName) || 'cloudflare-ech.com'; }
 export function echConfigList(cfg) { return echServerName(cfg) + '+udp://1.1.1.1'; }
-export const GRPC_SERVICE = 'bve';
+export const GRPC_SERVICE = 'svc';
 
 // v1.3.0 (BPB sweep): optional port-ladder subsets from panel settings.
 // null/empty = full ladder; a subset that would empty the ladder falls
 // back to the full ladder so a settings slip can never brick the sub.
+// v1.5.0: an explicit selection is respected — null/undefined means the
+// full ladder, [] means none. No silent fallback that re-enables ports a
+// user turned off.
 export function filterLadder(ladder, sel) {
-  if (!Array.isArray(sel) || !sel.length) return ladder;
-  const f = ladder.filter((p) => sel.includes(p));
-  return f.length ? f : ladder;
+  if (sel === null || sel === undefined) return ladder;
+  // v1.5.2: a non-array selection (a string from a hand-edited config) used to
+  // fall through to the whole ladder — every port ON. Fail closed: nothing.
+  if (!Array.isArray(sel)) return [];
+  return ladder.filter((p) => sel.includes(p));
+}
+// Per-install gRPC service name. A gRPC client sends the service name as
+// the request PATH, so with the v1.5.1 opaque routes the name has to be the
+// whole path (securePath/salt/grpc-token/protocol-token) — otherwise the
+// client dials /<salt>-<protocol>/Tun and the router 404s. The constant
+// 'bve' it used to be was also a fingerprint.
+export function serviceNameFor(cfg, protocol) {
+  // v1.5.1: always derive from transportPath, including for a legacy config
+  // with no salt. The old fallback returned the bare constant ('svc'), which
+  // no route accepts — the router maps seg[0]==='grpc' against the real path,
+  // so a legacy gRPC link pointed at a service that answered 404.
+  return transportPath(cfg, protocol, 'grpc').replace(/^\//, '');
 }
 
 // BPB-style double-fragment preset, current core shape: PLURAL lengths/delays
@@ -33,12 +50,17 @@ export function fragmentFinalmask() {
   };
 }
 
-function transportPath(cfg, protocol, transport) {
+// v1.5.1: the URL carries no protocol word at all. When the install has a
+// routeMap, both the transport and the protocol segment are per-install
+// opaque tokens; legacy configs fall back to the spelled-out names.
+export function transportPath(cfg, protocol, transport) {
   const sp = cfg.securePath;
-  if (transport === 'ws') return `/${sp}/${protocol}`;
-  if (transport === 'xhttp') return `/${sp}/xhttp/${protocol}`;
-  if (transport === 'grpc') return `/${sp}/grpc/${protocol}`;
-  return `/${sp}/${protocol}`;
+  const m = cfg && cfg.routeMap;
+  const base = cfg.routeSalt ? `/${sp}/${cfg.routeSalt}` : `/${sp}`;
+  const p = (name) => (m && m[name]) || name;
+  if (transport === 'xhttp') return `${base}/${p('xhttp')}/${p(protocol)}`;
+  if (transport === 'grpc') return `${base}/${p('grpc')}/${p(protocol)}`;
+  return `${base}/${p(protocol)}`;
 }
 
 // One descriptor per endpoint the panel serves.
@@ -51,54 +73,103 @@ function transportPath(cfg, protocol, transport) {
 // ladder starting at 443, then SS, then plain-HTTP ports, and only then
 // clean-IP entries pinned to non-443 ports. The first descriptor is also
 // the default outbound in Xray/sing-box outputs.
+// v1.5.9 (owner's call): SHORT and clean — "🤿 Bve <n> · <where>". No raw IP,
+// no port, no protocol word, no domain: the tail only says HOW it connects
+// (\"clean IP\" / transport / \"ss\") and the index tells entries apart. Letters
+// that restate the scheme only add noise to a client list.
+const MASK = '🤿';
+function remarkFor(index, d, host) {
+  const where = d.address !== host ? 'clean IP' : (d.protocol === 'ss' ? 'ss' : d.transport);
+  return `${MASK} Bve ${index} · ${where}`;
+}
+
 export function buildDescriptors(cfg, host) {
-  const out = [];
-  const push = (protocol, transport, port, tls, address = host) => {
-    // v1.4.0 (I): remarks are neutral — no brand, no panel name — so a
-    // leaked/shared link does not advertise the panel. The remark is
-    // display-only; clients parse scheme/host/params, not the name.
-    out.push({
-      name: `${protocol.toUpperCase()} · ${transport.toUpperCase()} · ${address === host ? '' : address + ' · '}${port}`,
+  const push = (list, protocol, transport, port, tls, address = host) => {
+    list.push({
       protocol, transport, address, port, tls,
       sni: host, hostHeader: host,
       path: transportPath(cfg, protocol, transport),
-      serviceName: GRPC_SERVICE,
+      serviceName: serviceNameFor(cfg, protocol),
     });
   };
   const entries = orderedCleanIPEntries(cfg);
   const fronted443 = entries.filter((e) => (e.port || 443) === 443);
   const frontedOther = entries.filter((e) => (e.port || 443) !== 443);
-  // 1 — clean-IP-fronted WS+TLS :443 (the ADSL-proven shape)
-  for (const entry of fronted443) {
-    push('vless', 'ws', 443, true, entry.address);
-    push('trojan', 'ws', 443, true, entry.address);
-  }
-  // 2 — host-direct TLS port ladder (443 first)
-  for (const port of filterLadder(PORT_LADDER_TLS, cfg.portsTls)) {
-    push('vless', 'ws', port, true);
-    push('trojan', 'ws', port, true);
-    push('vless', 'xhttp', port, true);
-    push('trojan', 'xhttp', port, true);
-    push('vless', 'grpc', port, true);
-    push('trojan', 'grpc', port, true);
-  }
-  // 3 — Shadowsocks
-  push('ss', 'ws', 443, true);
-  push('ss', 'ws', 8443, true);
-  // 4 — plain (no TLS) WS ports. v1.4.1 (M5): the full plain ladder
-  // (PORT_LADDER_PLAIN) is used, not just [80, 8080] — the extra
-  // fallbacks (8880, 2052, 2082, 2086, 2095) now appear in subscriptions.
-  for (const port of filterLadder(PORT_LADDER_PLAIN, cfg.portsPlain)) {
-    push('vless', 'ws', port, false);
-    push('trojan', 'ws', port, false);
-  }
-  // 5 — clean-IP entries pinned to non-443 ports
-  for (const entry of frontedOther) {
-    for (const protocol of ['vless', 'trojan']) {
-      push(protocol, 'ws', entry.port, true, entry.address);
+
+  // A — clean-IP-fronted (the ADSL-proven shape): what the network really needs
+  // when the domain is flaky.
+  const ip = [];
+  // v1.5.9: SNI variety for the fronted shape. The panel used one SNI for every
+  // fronted link, so a network that filtered that hostname killed the whole
+  // fronted class at once. Two extra links reuse the first fronted IP with a
+  // different SNI (Cloudflare edge routes by HTTP Host, so the handshake can
+  // wear a familiar face while the request still lands on this worker), and they
+  // sit right after the first pair so they survive the prefix cut.
+  // TLS only — SNI without TLS is a lie the handshake cannot tell.
+  const fronting = Array.isArray(cfg.frontingDomains) ? cfg.frontingDomains.filter((x) => typeof x === 'string' && x.includes('.')) : [];
+  fronted443.forEach((entry, i) => {
+    push(ip, 'vless', 'ws', 443, true, entry.address);
+    push(ip, 'trojan', 'ws', 443, true, entry.address);
+    if (i === 0 && fronting.length) {
+      for (const domain of fronting.slice(0, 2)) {
+        ip.push({
+          protocol: 'vless', transport: 'ws', address: entry.address, port: 443, tls: true,
+          sni: domain, hostHeader: host,
+          path: transportPath(cfg, 'vless', 'ws'),
+          serviceName: serviceNameFor(cfg, 'vless'),
+        });
+      }
     }
+  });
+  for (const entry of frontedOther) {
+    for (const protocol of ['vless', 'trojan']) push(ip, protocol, 'ws', entry.port, true, entry.address);
   }
-  return out;
+
+  // B — domain-direct, arranged so a prefix cut still shows variety: the 443
+  // core first (every transport + Shadowsocks), then the other TLS ports, then
+  // the rest of the matrix, then cleartext. Ordering by port only would mean the
+  // 23-slot prefix never reached 2053 or 2096.
+  const direct = [];
+  const tlsLadder = filterLadder(PORT_LADDER_TLS, cfg.portsTls);
+  const core443 = tlsLadder.includes(443) ? 443 : tlsLadder[0];
+  const restPorts = tlsLadder.filter((p) => p !== core443);
+  if (core443) {
+    // 1) the proven pair, 2) one entry per other port so EVERY open port shows
+    // up inside a 23-config cut, 3) Shadowsocks, 4) the exotic transports on 443.
+    push(direct, 'vless', 'ws', core443, true);
+    push(direct, 'trojan', 'ws', core443, true);
+    for (const port of restPorts) push(direct, 'vless', 'ws', port, true);
+    push(direct, 'ss', 'ws', core443, true);
+    push(direct, 'ss', 'ws', 8443, true);
+    push(direct, 'vless', 'xhttp', core443, true);
+    push(direct, 'vless', 'grpc', core443, true);
+  }
+  // Deeper: the trojan twins, then xhttp/grpc on the other ports.
+  for (const port of [core443, ...restPorts]) {
+    if (!port) continue;
+    push(direct, 'trojan', 'xhttp', port, true);
+    push(direct, 'trojan', 'grpc', port, true);
+  }
+  // Plain (no TLS) WS ports — v1.4.1 (M5): the full plain ladder, not just 80/8080.
+  for (const port of filterLadder(PORT_LADDER_PLAIN, cfg.portsPlain)) {
+    push(direct, 'vless', 'ws', port, false);
+    push(direct, 'trojan', 'ws', port, false);
+  }
+
+  // v1.5.7: interleave instead of ``all IPs, then everything else``. The old layout
+  // meant an install with 11 clean IPs filled all 23 slots with IP links and never
+  // served a single domain link. v1.5.8 alternates after the leading proven pair,
+  // so a 23-config subscription covers several ports and transports at once.
+  const out = [];
+  const take = (from, n) => { for (let i = 0; i < n && from.length; i++) out.push(from.shift()); };
+  take(ip, 2);
+  while (ip.length || direct.length) {
+    take(direct, 1);
+    take(ip, 1);
+    if (!ip.length) take(direct, 2);
+  }
+  const named = out.map((d, i) => ({ ...d, name: remarkFor(i + 1, d, host) }));
+  return named;
 }
 
 function fpFor(cfg, d, variant) {
@@ -108,7 +179,9 @@ function fpFor(cfg, d, variant) {
 
 export function descriptorToLink(d, cfg, variant = 'plain') {
   const q = new URLSearchParams();
-  const name = encodeURIComponent(d.name);
+  // v1.5.3 silent: no fragment at all — the client falls back to host:port,
+  // which is the whole point (no remark, no protocol word, no panel name).
+  const name = variant === 'silent' ? '' : encodeURIComponent(d.name);
   // v1.4.1 (M11): IPv6 addresses are bracketed in URLs ([2001:db8::1]:443).
   const host = bracketHost(d.address);
   if (d.protocol === 'vless') {
@@ -151,11 +224,41 @@ export function servedDescriptors(cfg, host) {
   return all.slice(0, validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT);
 }
 
+// v1.5.8: the rescue pair rides along with every subscription by default, so the
+// owner never has to keep a second link around for the day the domain dies. Like
+// Warp, it is appended AFTER the count cut and does not consume a slot.
+// `cfg.rescueInSub === false` is the only way out, and it is opt-out only.
+// v1.5.9: scale Rescue entries with subCount (23→1, 33→2, 43→3)
+export function rescueDescriptors(cfg, host) {
+  if (cfg.rescueEnabled === false) return [];
+  const base = {
+    protocol: 'vless', transport: 'ws', tls: true, sni: host, hostHeader: host,
+    path: transportPath(cfg, 'vless', 'ws'), serviceName: serviceNameFor(cfg, 'vless'),
+  };
+  const fronted = orderedCleanIPEntries(cfg).filter((e) => (e.port || 443) === 443);
+  if (!fronted.length) return [{ ...base, address: host, port: 443, name: '🛟 Bve Rescue' }];
+  const rescueCount = Math.max(1, Math.min(3, Math.floor(((validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT) - 23) / 10) + 1));
+  return fronted.slice(0, rescueCount).map((e, i) => ({ ...base, address: e.address, port: 443, name: `🛟 Bve Rescue ${i + 1}` }));
+}
+
+function withRescue(cfg, host) {
+  const base = servedDescriptors(cfg, host);
+  if (cfg.rescueInSub === false) return base;
+  return [...base, ...rescueDescriptors(cfg, host)];
+}
+
 export function generateLinks(cfg, host, variant = 'plain') {
-  const links = servedDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
-  if (cfg.warp) {
-    links.push(warpLink(cfg.warp, 'Warp'));
-    links.push(warpLink(cfg.warp, 'Warp Pro'));
+  const links = withRescue(cfg, host).map((d) => descriptorToLink(d, cfg, variant));
+  if (cfg.warp && cfg.warpEnabled !== false) {
+    // v1.5.4 (audit P3-1): silent must be silent in every link, including the
+    // Warp entries — otherwise the promise "clients show the address only"
+    // is false the moment Warp is configured.
+    // v1.5.9: scale Warp entries with subCount (23→1, 33→2, 43→3)
+    const bare = variant === 'silent';
+    const warpCount = Math.max(1, Math.min(3, Math.floor(((validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT) - 23) / 10) + 1));
+    for (let i = 1; i <= warpCount; i++) {
+      links.push(warpLink(cfg.warp, bare ? '' : `🛡️ Bve Warp${i > 1 ? ' ' + i : ''}`));
+    }
   }
   return links;
 }
@@ -171,12 +274,7 @@ export function subscriptionBody(cfg, host, variant = 'plain') {
 // no clean IP is configured, because domain-direct workers.dev is what
 // ADSL SNI filtering kills.
 export function generateRescueLinks(cfg, host) {
-  const base = { protocol: 'vless', transport: 'ws', tls: true, sni: host, hostHeader: host, path: transportPath(cfg, 'vless', 'ws'), serviceName: GRPC_SERVICE };
-  const fronted = orderedCleanIPEntries(cfg).filter((e) => (e.port || 443) === 443).slice(0, 2);
-  if (!fronted.length) {
-    return [descriptorToLink({ ...base, name: 'Rescue · direct', address: host, port: 443 }, cfg, 'plain')];
-  }
-  return fronted.map((e, i) => descriptorToLink({ ...base, name: `Rescue ${i + 1} · ${e.address}`, address: e.address, port: 443 }, cfg, 'plain'));
+  return rescueDescriptors(cfg, host).map((d) => descriptorToLink(d, cfg, 'plain'));
 }
 
 // ---- Xray JSON ----
@@ -193,9 +291,12 @@ function xrayStreamSettings(d, cfg, variant) {
   return ss;
 }
 export function generateXray(cfg, host, variant = 'plain') {
-  const descriptors = servedDescriptors(cfg, host);
+  const descriptors = withRescue(cfg, host);
   const outbounds = descriptors.map((d, i) => {
-    const tag = `proxy-${i + 1}`;
+    // v1.5.7: the tag is what the client's UI shows, and the owner wants the
+    // same name there as in the plain link list. Silent keeps the anonymous
+    // tag — that variant exists precisely to show nothing.
+    const tag = variant === 'silent' ? `proxy-${i + 1}` : d.name;
     const streamSettings = xrayStreamSettings(d, cfg, variant);
     if (variant === 'enhanced' && d.tls) streamSettings.sockopt = { dialerProxy: 'fragment' };
     if (d.protocol === 'vless') return { tag, protocol: 'vless', settings: { vnext: [{ address: d.address, port: d.port, users: [{ id: cfg.uuid, encryption: 'none' }] }] }, streamSettings };
@@ -203,14 +304,11 @@ export function generateXray(cfg, host, variant = 'plain') {
     return { tag, protocol: 'shadowsocks', settings: { servers: [{ address: d.address, port: d.port, method: cfg.ssMethod, password: cfg.ssPassword }] }, streamSettings };
   });
   if (variant === 'enhanced') outbounds.push({ tag: 'fragment', protocol: 'freedom', settings: { finalmask: fragmentFinalmask() } });
-  if (cfg.warp) {
-    // v1.4.1: TWO warp outbounds (Warp + Warp Pro), matching the two
-    // links generateLinks appends. The Pro entry is the same WireGuard
-    // identity under its own tag — the Amnezia noise profile only
-    // applies to the .conf download, not to Xray/sing-box/Clash, so
-    // the two entries are intentionally identical except for the tag.
-    // (Before: links counted +2, Xray/sing-box/Clash counted +1.)
-    for (const tag of ['warp', 'warp-pro']) {
+  if (cfg.warp && cfg.warpEnabled !== false) {
+    const warpCount = Math.max(1, Math.min(3, Math.floor(((validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT) - 23) / 10) + 1));
+    const warpTags = ['warp', 'warp-pro', 'warp-pro-2'];
+    for (let i = 0; i < warpCount; i++) {
+      const tag = warpTags[i];
       outbounds.push({
         tag, protocol: 'wireguard',
         settings: {
@@ -236,11 +334,11 @@ export function generateXray(cfg, host, variant = 'plain') {
 
 // ---- sing-box JSON ----
 export function generateSingbox(cfg, host, variant = 'plain') {
-  const descriptors = servedDescriptors(cfg, host);
+  const descriptors = withRescue(cfg, host);
   const outbounds = [];
   const tags = [];
   descriptors.forEach((d, i) => {
-    const tag = `proxy-${i + 1}`;
+    const tag = variant === 'silent' ? `proxy-${i + 1}` : d.name;
     tags.push(tag);
     const tls = d.tls ? {
       enabled: true, server_name: d.sni,
@@ -256,12 +354,12 @@ export function generateSingbox(cfg, host, variant = 'plain') {
     else if (d.protocol === 'trojan') outbounds.push({ type: 'trojan', tag, server: d.address, server_port: d.port, password: cfg.trojanPassword, tls, transport });
     else outbounds.push({ type: 'shadowsocks', tag, server: d.address, server_port: d.port, method: cfg.ssMethod, password: cfg.ssPassword, plugin: 'v2ray-plugin', plugin_opts: `mode=websocket;host=${d.hostHeader};path=${d.path}${d.tls ? ';tls' : ''}` });
   });
-  if (cfg.warp) {
-    // v1.4.1: TWO warp outbounds (Warp + Warp Pro), matching the two
-    // links — see the Xray note above. The endpoint is split on its
-    // last colon (splitEndpoint), so an IPv6 endpoint is not mangled.
+  if (cfg.warp && cfg.warpEnabled !== false) {
+    const warpCount = Math.max(1, Math.min(3, Math.floor(((validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT) - 23) / 10) + 1));
+    const warpTags = ['warp', 'warp-pro', 'warp-pro-2'];
     const ep = splitEndpoint(cfg.warp.endpoint);
-    for (const tag of ['warp', 'warp-pro']) {
+    for (let i = 0; i < warpCount; i++) {
+      const tag = warpTags[i];
       outbounds.push({
         type: 'wireguard', tag, address: [cfg.warp.addressV4 + '/32', ...(cfg.warp.addressV6 ? [cfg.warp.addressV6 + '/128'] : [])],
         private_key: cfg.warp.privateKey, peers: [{ address: ep.host, port: ep.port || 2408, public_key: cfg.warp.peerPublicKey, reserved: cfg.warp.reserved || [0, 0, 0], allowed_ips: ['0.0.0.0/0', '::/0'] }],
@@ -282,14 +380,17 @@ export function generateSingbox(cfg, host, variant = 'plain') {
 // ---- Clash / Mihomo YAML ----
 function yamlStr(s) { return `'${String(s).replace(/'/g, "''")}'`; }
 export function generateClash(cfg, host, variant = 'plain') {
-  const descriptors = servedDescriptors(cfg, host);
+  const descriptors = withRescue(cfg, host);
   const names = [];
   const lines = ['proxies:'];
+  // v1.5.4 (audit P3-1): silent means silent here too — a Clash profile that
+  // still says 'cfg 1 · :443 · <ip>' defeats the point.
+  const nameOf = (d) => (variant === 'silent' ? d.address + ':' + d.port : d.name);
   for (const d of descriptors) {
-    names.push(d.name);
+    names.push(nameOf(d));
     // v1.4.1 (M11): the server is single-quoted — a bare IPv6 literal
     // (2001:db8::1) is not valid unquoted YAML here.
-    const parts = [`name: ${yamlStr(d.name)}`, `server: ${yamlStr(d.address)}`, `port: ${d.port}`];
+    const parts = [`name: ${yamlStr(nameOf(d))}`, `server: ${yamlStr(d.address)}`, `port: ${d.port}`];
     if (d.protocol === 'vless') { parts.push('type: vless', `uuid: ${cfg.uuid}`, 'udp: true'); }
     if (d.protocol === 'trojan') { parts.push('type: trojan', `password: ${yamlStr(cfg.trojanPassword)}`, 'udp: true'); }
     if (d.protocol === 'ss') { parts.push('type: ss', `cipher: ${cfg.ssMethod}`, `password: ${yamlStr(cfg.ssPassword)}`, 'udp: true', `plugin: v2ray-plugin`, `plugin-opts: { mode: websocket, host: ${d.hostHeader}, path: ${d.path}${d.tls ? ', tls: true' : ''} }`); }
@@ -303,12 +404,13 @@ export function generateClash(cfg, host, variant = 'plain') {
     if (d.transport === 'xhttp' && d.protocol !== 'ss') parts.push(`network: xhttp`, `xhttp-opts: { path: ${d.path}, host: ${d.hostHeader}, mode: stream-one }`);
     lines.push(`  - { ${parts.join(', ')} }`);
   }
-  if (cfg.warp) {
-    // v1.4.1: TWO warp entries (Warp + Warp Pro), matching the two links
-    // — see the Xray note above. Server is quoted (IPv6-safe) and the
-    // endpoint is split on its last colon.
+  if (cfg.warp && cfg.warpEnabled !== false) {
+    const warpCount = Math.max(1, Math.min(3, Math.floor(((validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT) - 23) / 10) + 1));
+    const warpBases = ['Warp', 'Warp Pro', 'Warp Pro 2'];
     const ep = splitEndpoint(cfg.warp.endpoint);
-    for (const warpName of ['Warp', 'Warp Pro']) {
+    for (let i = 0; i < warpCount; i++) {
+      const base = warpBases[i];
+      const warpName = variant === 'silent' ? ep.host + ':' + (ep.port || 2408) : base;
       names.push(warpName);
       lines.push(`  - { name: ${yamlStr(warpName)}, type: wireguard, server: ${yamlStr(ep.host)}, port: ${ep.port || 2408}, private-key: ${cfg.warp.privateKey}, public-key: ${cfg.warp.peerPublicKey}, ip: ${cfg.warp.addressV4}, udp: true, mtu: 1280, reserved: [${(cfg.warp.reserved || [0, 0, 0]).join(', ')}] }`);
     }

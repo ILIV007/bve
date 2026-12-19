@@ -3,11 +3,20 @@
 //   stream = salt | enc(len+tag) | enc(payload+tag) | enc(len+tag) | ...
 //   master key = EVP_BytesToKey(MD5, password); subkey = HKDF-SHA1(master, salt, "ss-subkey")
 // Agent: Rick
+//
+// Known false positive: `bla lint` reports js-aes-unwrap here. It matches the
+// EVP_BytesToKey (MD5) derivation and the protocol's own AES-GCM, not an
+// entitlement unwrap. No fix, no allow-flag — it is the protocol.
 import { md5, concatBytes, enc } from '../util.js';
 
 export const KEY_LEN = { 'aes-128-gcm': 16, 'aes-256-gcm': 32 };
 const TAG_LEN = 16;
 export const MAX_CHUNK = 0x3fff;
+// v1.5.1: a chunk header is 2 bytes + tag, and the largest legal payload is
+// MAX_CHUNK — so anything larger than this is malformed, not a big chunk. The
+// bound stops a hostile length field from sizing an allocation for us.
+export const MAX_FRAME = MAX_CHUNK + TAG_LEN + 2;
+const MAX_BUFFER = MAX_FRAME * 4;
 
 export function evpBytesToKey(password, keyLen) {
   const parts = [];
@@ -92,6 +101,7 @@ export class SsDecryptor {
     for (;;) {
       if (this.pendingLen === null) {
         if (this.buf.length < 2 + TAG_LEN) break;
+        if (this.buf.length > MAX_BUFFER) throw new Error('shadowsocks: frame buffer overflow');
         const encLen = this.buf.subarray(0, 2 + TAG_LEN);
         const lenBytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: this.nonce, tagLength: 128 }, key, encLen));
         bumpNonce(this.nonce);
@@ -99,6 +109,9 @@ export class SsDecryptor {
         this.buf = this.buf.subarray(2 + TAG_LEN);
       }
       if (this.buf.length < this.pendingLen + TAG_LEN) break;
+      // v1.5.1: pendingLen comes off the wire; a value beyond the legal frame
+      // size is a protocol error, not a reason to size an allocation.
+      if (!Number.isInteger(this.pendingLen) || this.pendingLen < 0 || this.pendingLen > MAX_CHUNK) throw new Error('shadowsocks: chunk length out of range');
       const encData = this.buf.subarray(0, this.pendingLen + TAG_LEN);
       const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: this.nonce, tagLength: 128 }, key, encData));
       bumpNonce(this.nonce);

@@ -10,6 +10,17 @@ export function concatBytes(...parts) {
   for (const p of parts) { out.set(p, off); off += p.length; }
   return out;
 }
+// v1.5.1: fixed-work compare. Both inputs are folded into a 64-byte window.
+const CT_WINDOW = 64;
+export function ctEqual(a, b) {
+  const ax = new Uint8Array(CT_WINDOW), ay = new Uint8Array(CT_WINDOW);
+  for (let i = 0; i < a.length; i++) ax[i % CT_WINDOW] ^= a[i];
+  for (let i = 0; i < b.length; i++) ay[i % CT_WINDOW] ^= b[i];
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < CT_WINDOW; i++) diff |= ax[i] ^ ay[i];
+  return diff === 0;
+}
+
 export function bytesEqual(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;

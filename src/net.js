@@ -3,7 +3,7 @@
 // The sockets module is imported lazily so unit tests can inject a dialer.
 // Agent: Rick
 import { ipv4ToBytes } from './util.js';
-import { parseCleanIPList } from './config.js';
+import { parseCleanIPList, egressPortAllowed } from './config.js';
 
 let cachedConnect = null;
 export async function defaultDial(hostname, port) {
@@ -36,6 +36,7 @@ async function resolveA(hostname, fetchFn) {
 // dial(host, port, cfg, deps) — deps.dial overrides the low-level connector
 // (tests); deps.fetch overrides fetch (NAT64 DNS resolution).
 export async function dialOutbound(host, port, cfg = {}, deps = {}) {
+  if (!egressPortAllowed(port, cfg)) throw new Error('egress port not allowed: ' + port);
   const dial = deps.dial || defaultDial;
   const fetchFn = deps.fetch || fetch;
   try {

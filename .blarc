@@ -1,0 +1,13 @@
+{
+  "$schema": "https://bla.tools/schemas/bla.config.v1.json",
+  "input": "./dist",
+  "intensity": "balanced",
+  "emitManifest": true,
+  "weaveDecoys": true,
+  "honeySourceMaps": true,
+  "llmDirectives": false,
+  "minDefenseScore": 90,
+  "selfSeal": false,
+  "sidecarEntangle": false,
+  "seed": "bla-d10e8a5995508e12178ac2bd77220f6d"
+}

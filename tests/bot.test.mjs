@@ -4,7 +4,7 @@
 // delivery, and stranger refusal. Agent: Rick
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectBot, disconnectBot, handleBotUpdate, subscriptionMessage, generateBindCode, verifyBindCode, clearBindCode } from '../src/bot.js';
+import { connectBot, disconnectBot, handleBotUpdate, clearBindCode, __resetBotMemory } from '../src/bot.js';
 
 function mockTg() {
   const calls = [];
@@ -32,10 +32,8 @@ test('connectBot validates the token and sets the webhook under the secure path'
   assert.ok(wh.body.secret_token && wh.body.secret_token.length >= 16);
   assert.equal(cfg.botSecret, wh.body.secret_token);
   assert.equal(cfg.botUsername, 'bve_panel_bot');
-  // v1.4.2 (L3): Connect mints a fresh one-time binding code.
-  assert.match(r.bindCode, /^\d{6}$/, 'connect returns a 6-digit bind code');
-  assert.equal(cfg.botBindCode, r.bindCode);
-  assert.ok(cfg.botBindCodeExpiresAt > Date.now());
+  // v1.5.6: no code is minted — the first private chat to write becomes the owner.
+  assert.equal(r.bindCode, undefined, 'connect no longer hands out a code');
 });
 
 test('disconnectBot deletes the webhook and clears the binding', async () => {
@@ -50,68 +48,37 @@ test('disconnectBot deletes the webhook and clears the binding', async () => {
   assert.equal(cfg.botBindCodeExpiresAt, 0);
 });
 
-test('subscription message carries all four links', () => {
-  const text = subscriptionMessage(baseCfg(), 'h.workers.dev');
-  for (const frag of ['/sp123/sub/plain', '/sp123/sub/enhanced', '/sp123/sub/ech', '/sp123/rescue']) assert.ok(text.includes(frag), frag);
-});
-
-test('binding needs the one-time code: bare /start and wrong codes never bind (L3)', async () => {
+test('v1.5.6: the first private chat to message the bot owns it — no code', async () => {
+  __resetBotMemory();
   const tg = mockTg();
   const cfg = baseCfg();
   let saved = null;
   const save = async (c) => { saved = JSON.parse(JSON.stringify(c)); };
-
-  // Unbound chatter before /start: no binding.
-  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: 'hello' } }, tg, save);
-  assert.equal(r.unbound, true);
   assert.equal(cfg.botChatId, null);
 
-  // The code the panel shows (Connect mints it; generateBindCode here
-  // stands in for that step).
-  const code = generateBindCode(cfg);
-  assert.match(code, /^\d{6}$/);
-
-  // Wrong code from a fresh chat: refused with the code message, not bound.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 8 }, text: '/start 000000' } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(r.codeRequired, true);
-  assert.equal(cfg.botChatId, null);
-  const wrongMsg = tg.calls.filter((c) => c.method === 'sendMessage').pop();
-  assert.equal(wrongMsg.body.chat_id, 8);
-  assert.match(wrongMsg.body.text, /wrong or expired/);
-
-  // Bare /start: told to send the code, not bound.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 9 }, text: '/start' } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(r.codeRequired, true);
-  assert.equal(cfg.botChatId, null);
-  const pointer = tg.calls.filter((c) => c.method === 'sendMessage').pop();
-  assert.equal(pointer.body.chat_id, 9);
-  assert.ok(pointer.body.text.includes('binding code'));
-
-  // Correct code binds — even for chat 7, whose one stranger reply was
-  // already used: the code check runs ahead of the one-reply gate, so a
-  // mistyped owner is not locked out. The code is cleared on bind.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/start ' + code } }, tg, save);
+  // Any first message claims it — not just /start.
+  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7, type: 'private' }, text: 'hello' } }, tg, save);
   assert.equal(r.bound, true);
   assert.equal(cfg.botChatId, 7);
-  assert.equal(cfg.botBindCode, '');
-  assert.equal(saved.botChatId, 7);
-  assert.equal(saved.botBindCode, '');
-  const bindMsg = tg.calls.filter((c) => c.method === 'sendMessage').pop();
-  assert.equal(bindMsg.body.chat_id, 7);
-  assert.ok(bindMsg.body.text.includes('/sub/plain'));
+  assert.equal(saved.botChatId, 7, 'the claim is persisted');
+  const claim = tg.calls.filter((c) => c.method === 'sendMessage').pop();
+  assert.equal(claim.body.chat_id, 7);
+  assert.match(claim.body.text, /owns the bot/);
+  assert.ok(claim.body.reply_markup, 'the menu comes with the claim');
+  // v1.5.4 (CF-review P1-3): the confirmation points at the panel; no config
+  // link ever travels through Telegram.
+  assert.ok(!claim.body.text.includes('/sub/'), 'no subscription URL in the claim message');
+  assert.ok(claim.body.text.includes('/sp123/'), 'it names the panel instead');
 
-  // Owner again: links.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/start' } }, tg, save);
+  // Owner commands work immediately.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7, type: 'private' }, text: '/start' } }, tg, save);
   assert.equal(r.replied, true);
 
-  // Stranger: polite refusal, binding unchanged.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99 }, text: '/start' } }, tg, save);
+  // A second chat is a stranger: one refusal, and the owner is never replaced.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99, type: 'private' }, text: '/start' } }, tg, save);
   assert.equal(r.refused, true);
   assert.equal(cfg.botChatId, 7);
   const refusal = tg.calls.filter((c) => c.method === 'sendMessage').pop();
-  assert.equal(refusal.body.chat_id, 99);
   assert.ok(refusal.body.text.includes('owner only'));
 
   // Non-message updates are ignored.
@@ -119,74 +86,232 @@ test('binding needs the one-time code: bare /start and wrong codes never bind (L
   assert.equal(r.ignored, true);
 });
 
-test('generateBindCode mints a 6-digit code with a 10-minute expiry; verify enforces both (L3)', async () => {
-  const cfg = baseCfg();
-  const before = Date.now();
-  const code = generateBindCode(cfg);
-  assert.match(code, /^\d{6}$/);
-  assert.equal(cfg.botBindCode, code);
-  assert.ok(cfg.botBindCodeExpiresAt - before >= 9 * 60 * 1000 && cfg.botBindCodeExpiresAt - before <= 10 * 60 * 1000, 'expiry ~10 minutes out');
-  assert.equal(verifyBindCode(cfg, code), true);
-  assert.equal(verifyBindCode(cfg, '000000'), false, 'wrong code refused');
-  assert.equal(verifyBindCode(cfg, ''), false, 'empty code refused');
-  assert.equal(verifyBindCode({}, code), false, 'no code set never matches');
-  // A fresh code invalidates the previous one.
-  let code2 = generateBindCode(cfg);
-  if (code2 === code) code2 = generateBindCode(cfg);
-  assert.notEqual(code2, code);
-  assert.equal(verifyBindCode(cfg, code), false, 'old code dead after regeneration');
-  assert.equal(verifyBindCode(cfg, code2), true);
-  clearBindCode(cfg);
-  assert.equal(cfg.botBindCode, '');
-  assert.equal(cfg.botBindCodeExpiresAt, 0);
-  assert.equal(verifyBindCode(cfg, code2), false, 'cleared code never matches');
-});
-
-test('expired binding codes are refused and never bind (L3)', async () => {
-  const tg = mockTg();
-  const cfg = baseCfg();
-  const save = async () => {};
-  const code = generateBindCode(cfg);
-  cfg.botBindCodeExpiresAt = Date.now() - 1000; // expired
-  assert.equal(verifyBindCode(cfg, code), false);
-  const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/start ' + code } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(r.codeRequired, true);
-  assert.equal(cfg.botChatId, null);
-});
-
-test('strangers are answered at most once per chat (v1.4.1)', async () => {
+test('v1.5.6: a group or channel can never claim the bot', async () => {
+  __resetBotMemory();
   const tg = mockTg();
   const cfg = baseCfg();
   let saved = null;
   const save = async (c) => { saved = JSON.parse(JSON.stringify(c)); };
+  for (const type of ['group', 'supergroup', 'channel']) {
+    const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 50, type }, text: '/start' } }, tg, save);
+    assert.equal(r.unbound, true, type + ' must not bind');
+    assert.equal(r.group, true);
+    assert.equal(cfg.botChatId, null);
+    assert.equal(saved, null, 'no KV write for a group claim attempt');
+  }
+  // A private chat still can.
+  const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 51, type: 'private' }, text: 'hi' } }, tg, save);
+  assert.equal(r.bound, true);
+  assert.equal(cfg.botChatId, 51);
+});
+
+test('v1.5.6: the old binding-code fields are inert and cleared', async () => {
+  const cfg = { ...baseCfg(), botBindCode: '123456', botBindCodeExpiresAt: Date.now() + 600000 };
+  clearBindCode(cfg);
+  assert.equal(cfg.botBindCode, '');
+  assert.equal(cfg.botBindCodeExpiresAt, 0);
+  // A stale code in a config carried over from v1.5.5 must not block a claim.
+  __resetBotMemory();
+  const tg = mockTg();
+  const legacy = { ...baseCfg(), botBindCode: '999999', botBindCodeExpiresAt: Date.now() + 600000 };
+  const r = await handleBotUpdate(legacy, 'h', { message: { chat: { id: 8, type: 'private' }, text: '/start 999999' } }, tg, async () => {});
+  assert.equal(r.bound, true, 'a message with a code is just a message now');
+  assert.equal(legacy.botChatId, 8);
+  assert.equal(legacy.botBindCode, '', 'claim clears the dead code fields');
+});
+
+test('v1.5.6: once claimed, a stranger is answered at most once per chat', async () => {
+  __resetBotMemory();
+  const tg = mockTg();
+  const cfg = baseCfg();
+  const save = async () => {};
   const sentCount = () => tg.calls.filter((c) => c.method === 'sendMessage').length;
 
-  // First message from a stranger: the one pointer reply.
-  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5 }, text: 'hello' } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(r.alreadyReplied, undefined);
-  assert.equal(sentCount(), 1);
-  assert.deepEqual(saved.botRepliedChats, [5]);
-  // Second message from the same chat: silence, no second send.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5 }, text: 'hello again' } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(r.alreadyReplied, true);
-  assert.equal(sentCount(), 1);
-  // A different stranger still gets its one reply.
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 6 }, text: 'hi' } }, tg, save);
-  assert.equal(r.unbound, true);
-  assert.equal(sentCount(), 2);
-
-  // Bind the owner (with the code), then a stranger gets one refusal and no more.
-  const code = generateBindCode(cfg);
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/start ' + code } }, tg, save);
+  // Claim first.
+  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7, type: 'private' }, text: 'hi' } }, tg, save);
   assert.equal(r.bound, true);
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99 }, text: '/start' } }, tg, save);
+  const afterClaim = sentCount();
+
+  // Two different strangers, one reply each.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5, type: 'private' }, text: 'hello' } }, tg, save);
   assert.equal(r.refused, true);
+  assert.equal(sentCount(), afterClaim + 1);
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 6, type: 'private' }, text: 'hi' } }, tg, save);
+  assert.equal(r.refused, true);
+  assert.equal(sentCount(), afterClaim + 2);
+
+  // The same stranger again: silence.
   const before = sentCount();
-  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 99 }, text: 'spam' } }, tg, save);
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 5, type: 'private' }, text: 'spam' } }, tg, save);
   assert.equal(r.refused, true);
   assert.equal(r.alreadyReplied, true);
   assert.equal(sentCount(), before, 'no second refusal is ever sent to the same chat');
+});
+
+// ---------- v1.5.1 owner console ----------
+import { subUrl, applySetting } from '../src/bot.js';
+import { defaultConfig, SUB_COUNT_MAX } from '../src/config.js';
+
+function ownerCfg() {
+  const cfg = defaultConfig();
+  cfg.securePath = 'sp123';
+  cfg.botToken = 'tok';
+  cfg.botSecret = 'sec';
+  cfg.botChatId = 7;
+  cfg.subToken = 'tok123';
+  return cfg;
+}
+
+test('subscription links carry the capability token and are spoiler-wrapped', async () => {
+  const cfg = ownerCfg();
+  assert.equal(subUrl(cfg, 'h', 'plain'), 'https://h/sp123/sub/plain?t=tok123');
+  assert.equal(subUrl(cfg, 'h', 'ech', 'xray'), 'https://h/sp123/sub/ech/xray?t=tok123');
+
+  const tg = mockTg();
+  const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/subs' } }, tg, async () => {});
+  assert.equal(r.subs, true);
+  const body = tg.calls.filter((c) => c.method === 'sendMessage').pop().body;
+  assert.match(body.text, /<tg-spoiler>https:\/\/h\/sp123\/sub\/plain\?t=tok123<\/tg-spoiler>/);
+  assert.equal(body.parse_mode, 'HTML');
+  assert.ok(body.reply_markup, 'menu keyboard attached');
+});
+
+test('v1.5.5: the Warp private key never travels through Telegram', async () => {
+  // Decision (owner delegated it): the full WireGuard file contains
+  // PrivateKey, which is a credential, and a chat history outlives the bot
+  // token. The bot sends the non-secret summary; the panel serves the file.
+  const cfg = ownerCfg();
+  cfg.warp = { endpoint: 'engage.cloudflareclient.com:2408', privateKey: 'PRIVATEKEYMATERIAL'.padEnd(43, 'x'), peerPublicKey: 'b'.repeat(43), addressV4: '172.16.0.2', reserved: [1, 2, 3] };
+  const updates = [
+    { message: { chat: { id: 7 }, text: '/warp conf' } },
+    { message: { chat: { id: 7 }, text: '/warp confpro' } },
+    { callback_query: { id: '1', data: 'w:conf', message: { chat: { id: 7 } } } },
+    { callback_query: { id: '2', data: 'w:confpro', message: { chat: { id: 7 } } } },
+  ];
+  for (const update of updates) {
+    const tg = mockTg();
+    await handleBotUpdate(cfg, 'h', update, tg, async () => {});
+    const sent = tg.calls.filter((c) => c.method === 'sendMessage').map((c) => c.body.text).join('\n');
+    assert.ok(!sent.includes(cfg.warp.privateKey), 'private key leaked: ' + JSON.stringify(update));
+    assert.ok(!/PrivateKey\s*=/i.test(sent), 'wireguard file leaked: ' + JSON.stringify(update));
+    assert.ok(sent.includes('engage.cloudflareclient.com'), 'the summary still names the endpoint');
+  }
+});
+
+test('v1.5.5: the owner can pull every variant from the bot, a stranger gets nothing', async () => {
+  // The v1.5.4b removal was an over-correction: the risk was a bot that answers
+  // anyone, and this one refuses every chat except the bound owner. This test
+  // pins both halves — delivery for the owner, silence for everyone else.
+  const cfg = ownerCfg();
+  const owner = [
+    { message: { chat: { id: 7 }, text: '/sub enhanced links' } },
+    { message: { chat: { id: 7 }, text: '/sub plain xray' } },
+    { message: { chat: { id: 7 }, text: '/qr' } },
+    { callback_query: { id: '1', data: 'm:subs', message: { chat: { id: 7 } } } },
+    { callback_query: { id: '2', data: 's:ech:links', message: { chat: { id: 7 } } } },
+    { callback_query: { id: '3', data: 's:qr', message: { chat: { id: 7 } } } },
+    { callback_query: { id: '4', data: 's-old:plain:clash', message: { chat: { id: 7 } } } },
+  ];
+  for (const update of owner) {
+    const tg = mockTg();
+    await handleBotUpdate(cfg, 'h', update, tg, async () => {});
+    const sent = tg.calls.filter((c) => c.method === 'sendMessage').map((c) => c.body.text).join('\n');
+    const kb = JSON.stringify(tg.calls.filter((c) => c.method === 'sendMessage').map((c) => c.body.reply_markup || {}));
+    if (update.callback_query && update.callback_query.data === 'm:subs') {
+      assert.ok(kb.includes('s:plain:links'), 'the menu offers the variants');
+      continue;
+    }
+    assert.ok(sent.includes('sp123/sub/') || sent.includes('sp123/qr/'), 'owner gets a link: ' + JSON.stringify(update));
+    assert.ok(sent.includes('<tg-spoiler>'), 'and it is hidden behind a spoiler: ' + JSON.stringify(update));
+  }
+
+  const asStranger = (u) => {
+    const copy = JSON.parse(JSON.stringify(u));
+    if (copy.message) copy.message.chat.id = 99;
+    if (copy.callback_query) copy.callback_query.message.chat.id = 99;
+    return copy;
+  };
+  for (const update of owner) {
+    const tg = mockTg();
+    const r = await handleBotUpdate(cfg, 'h', asStranger(update), tg, async () => {});
+    assert.equal(r.refused, true, 'stranger refused: ' + JSON.stringify(update));
+    const sent = tg.calls.filter((c) => c.method === 'sendMessage').map((c) => c.body.text).join('\n');
+    assert.ok(!sent.includes(cfg.subToken), 'a stranger never sees the token');
+    assert.ok(!sent.includes('sub/'), 'a stranger never sees a link');
+  }
+});
+
+test('menu, settings, status and help all answer the owner', async () => {
+  const cfg = ownerCfg();
+  for (const [cmd, key] of [['/menu', 'menu'], ['/settings', 'settings'], ['/status', 'status'], ['/help', 'help'], ['/link', 'link']]) {
+    const tg = mockTg();
+    const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: cmd } }, tg, async () => {});
+    assert.equal(r[key], true, cmd);
+    assert.ok(tg.calls.some((c) => c.method === 'sendMessage'), cmd);
+  }
+});
+
+test('/set validates and persists through save()', async () => {
+  const cfg = ownerCfg();
+  let saved = 0;
+  const save = async () => { saved++; };
+  const tg = mockTg();
+
+  let r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: `/set count ${SUB_COUNT_MAX}` } }, tg, save);
+  assert.equal(r.ok, true);
+  assert.equal(cfg.subCount, 43);
+  assert.equal(saved, 1);
+
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/set count 44' } }, tg, save);
+  assert.equal(r.ok, false);
+  assert.equal(saved, 1, 'a rejected value is not written');
+
+  // v1.5.1: traffic-steering settings (plain ports, DoH, ProxyIP) are
+  // panel-only — a stolen Telegram chat must not be able to point the
+  // worker at another host.
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/set plain none' } }, tg, save);
+  assert.equal(r.ok, false);
+  assert.equal(saved, 1, 'a panel-only key is not written from chat');
+
+  r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7 }, text: '/set tls 443,8443' } }, tg, save);
+  assert.equal(r.ok, true);
+  assert.deepEqual(cfg.portsTls, [443, 8443]);
+});
+
+test('applySetting rejects nonsense instead of writing it', () => {
+  const cfg = defaultConfig();
+  assert.equal(applySetting(cfg, 'count', 'abc').ok, false);
+  assert.equal(applySetting(cfg, 'fp', 'curl').ok, false);
+  assert.equal(applySetting(cfg, 'doh', 'https://x').ok, false, 'doh is panel-only');
+  assert.equal(applySetting(cfg, 'proxyip', 'evil:443').ok, false, 'proxyip is panel-only');
+  assert.equal(applySetting(cfg, 'plain', 'all').ok, false, 'plain ports are panel-only');
+  assert.equal(applySetting(cfg, 'tls', '9999').ok, false);
+  assert.equal(applySetting(cfg, 'nope', 'x').ok, false);
+  assert.equal(applySetting(cfg, 'nat64', 'on').ok, true);
+  assert.equal(cfg.nat64, true);
+});
+
+test('rotate buttons ask first, then rotate on confirm', async () => {
+  const cfg = ownerCfg();
+  const before = cfg.uuid;
+  const tg = mockTg();
+  const deps = { newUuid: () => 'new-uuid-1' };
+
+  let r = await handleBotUpdate(cfg, 'h', { callback_query: { id: 'q1', data: 'k:ask:uuid', message: { chat: { id: 7 } } } }, tg, async () => {}, deps);
+  assert.equal(r.rotate, 'confirm');
+  assert.equal(cfg.uuid, before, 'nothing rotated on the first tap');
+  const ask = tg.calls.filter((c) => c.method === 'sendMessage').pop().body;
+  assert.match(ask.text, /Rotate A\?/);
+
+  r = await handleBotUpdate(cfg, 'h', { callback_query: { id: 'q2', data: 'k:go:uuid', message: { chat: { id: 7 } } } }, tg, async () => {}, deps);
+  assert.equal(r.rotated, 'uuid');
+  assert.equal(cfg.uuid, 'new-uuid-1');
+});
+
+test('callbacks from a stranger are ignored, never answered', async () => {
+  const cfg = ownerCfg();
+  const tg = mockTg();
+  const r = await handleBotUpdate(cfg, 'h', { callback_query: { id: 'q1', data: 'm:settings', message: { chat: { id: 99 } } } }, tg, async () => {});
+  assert.equal(r.refused, true);
+  assert.ok(!tg.calls.some((c) => c.method === 'answerCallbackQuery'), 'no answer to a stranger');
 });

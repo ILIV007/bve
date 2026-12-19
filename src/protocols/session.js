@@ -78,8 +78,25 @@ async function dohExchange(payload, fetchFn, upstream) {
 }
 export { dohExchange };
 
+// v1.5.2: per-connection byte budget. One TCP connection through a normal
+// browser rarely carries 4 GiB; an unlimited pump is what makes a free
+// account look like a public proxy. The budget counts BOTH directions and
+// is shared by the two pumps of a session. cfg.sessionCapBytes overrides
+// it (0 disables) — see config.js. Exceeding it simply ends the session;
+// the client reconnects, which is exactly how a latency-bound app behaves.
+const SESSION_BYTES_DEFAULT = 4 * 1024 * 1024 * 1024;
+function makeMeter(cfg) {
+  const cap = cfg && Number(cfg.sessionCapBytes);
+  return { limit: cap > 0 ? cap : SESSION_BYTES_DEFAULT, used: 0, exceeded: false };
+}
+function meterHit(meter, n) {
+  if (!meter) return;
+  meter.used += n;
+  if (meter.used > meter.limit) meter.exceeded = true;
+}
+
 // Pump socket -> client. firstPrefix (VLESS response header) goes out once.
-async function pumpSocketToClient(socket, send, firstPrefix) {
+async function pumpSocketToClient(socket, send, firstPrefix, meter) {
   const reader = socket.readable.getReader();
   let prefix = firstPrefix;
   try {
@@ -87,6 +104,8 @@ async function pumpSocketToClient(socket, send, firstPrefix) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value || value.length === 0) continue;
+      meterHit(meter, value.length || 0);
+      if (meter && meter.exceeded) return; // budget spent: end the session
       const chunk = prefix ? concatBytes(prefix, value) : value;
       prefix = null;
       await send(chunk);
@@ -94,12 +113,14 @@ async function pumpSocketToClient(socket, send, firstPrefix) {
   } catch { /* peer closed */ }
   if (prefix) { try { await send(prefix); } catch { /* ignore */ } }
 }
-async function pumpBufferToSocket(buffer, writer, initial) {
+async function pumpBufferToSocket(buffer, writer, initial, meter) {
   try {
     if (initial && initial.length) await writer.write(initial);
     for (;;) {
       const data = await buffer.readSome();
       if (data === null) break;
+      meterHit(meter, data.length || 0);
+      if (meter && meter.exceeded) return; // budget spent: end the session
       await writer.write(data);
     }
   } catch { /* peer closed */ }
@@ -212,14 +233,14 @@ export async function handleProxySession({ buffer, send, cfg, deps = {}, protoco
 
   const socket = await dialFn(host, port);
   const writer = socket.writable.getWriter();
-  await runPumps({ buffer, socket, writer, send, firstPrefix, teardown });
+  await runPumps({ buffer, socket, writer, send, firstPrefix, teardown, meter: makeMeter(cfg) });
 }
 
 // Shared pump pair with transport-aware teardown.
-async function runPumps({ buffer, socket, writer, send, firstPrefix, teardown }) {
+async function runPumps({ buffer, socket, writer, send, firstPrefix, teardown, meter }) {
   let timer = null;
   const closeSocket = async () => { try { await socket.close(); } catch { /* ignore */ } };
-  const up = pumpBufferToSocket(buffer, writer).then(async () => {
+  const up = pumpBufferToSocket(buffer, writer, undefined, meter).then(async () => {
     if (teardown === 'grace') {
       timer = setTimeout(closeSocket, 10_000);
       if (timer && typeof timer === 'object' && 'unref' in timer) timer.unref();
@@ -227,7 +248,7 @@ async function runPumps({ buffer, socket, writer, send, firstPrefix, teardown })
       await closeSocket();
     }
   });
-  const down = pumpSocketToClient(socket, send, firstPrefix).then(() => {
+  const down = pumpSocketToClient(socket, send, firstPrefix, meter).then(() => {
     if (timer) clearTimeout(timer);
     buffer.close();
   });
@@ -264,7 +285,7 @@ async function handleSsSession({ buffer, send, cfg, dialFn, teardown = 'immediat
   const socket = await dialFn(host, port);
   const writer = socket.writable.getWriter();
   const sendEncrypted = async (chunk) => { await send(await encryptor.encryptChunk(chunk)); };
-  const pumps = runPumps({ buffer: plain, socket, writer, send: sendEncrypted, firstPrefix: null, teardown })
+  const pumps = runPumps({ buffer: plain, socket, writer, send: sendEncrypted, firstPrefix: null, teardown, meter: makeMeter(cfg) })
     .then(() => buffer.close());
   await Promise.all([pumps, feedTask]);
 }

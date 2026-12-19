@@ -1,15 +1,21 @@
 // bve — integration tests on Miniflare (local Workers runtime).
 // Run: npm run test:integration   (Agent: Rick)
+import { fileURLToPath } from 'node:url';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { defaultConfig } from '../src/config.js';
+import { transportPath } from '../src/sub/engine.js';
 import { hashPassword } from '../src/auth.js';
 import { enc, dec, concatBytes, parseUuid } from '../src/util.js';
 
 let mf, cfg, echoServer, echoPort;
 const BASE = 'http://localhost';
+// v1.5.1: capability routes require the per-install token, and transports live
+// under the per-install salt. Both are derived from the config, never hardcoded.
+let CAP = '';
+const tp = (proto, transport) => transportPath(cfg, proto, transport);
 
 before(async () => {
   echoServer = createServer((sock) => { sock.on('data', (d) => sock.write(d)); });
@@ -21,17 +27,23 @@ before(async () => {
   cfg.adminUser = 'admin';
   const { salt, hash } = await hashPassword('integration-password');
   cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
+  // v1.5.4: the egress allow-list blocks the local echo server's ephemeral port
+  // by design. These tests exercise the transport, so the filter is opted out
+  // here; its own behaviour is asserted separately.
+  cfg.egressPorts = null;
 
   await import('../scripts/build.mjs');
   mf = new Miniflare({
     modules: true,
-    scriptPath: new URL('../dist/worker.js', import.meta.url).pathname,
+    // Windows: URL.pathname yields '/V:/C.E/…', which Miniflare cannot open.
+    scriptPath: fileURLToPath(new URL('../dist/worker.js', import.meta.url)),
     compatibilityDate: '2024-11-01',
     compatibilityFlags: ['nodejs_compat'],
     kvNamespaces: ['BVE_STORE'],
   });
   const kv = await mf.getKVNamespace('BVE_STORE');
   await kv.put('config', JSON.stringify(cfg));
+  CAP = '?t=' + cfg.subToken;
 });
 after(async () => { await mf.dispose(); echoServer.close(); });
 
@@ -64,8 +76,14 @@ test('login flow: bad password 401, good password 302 + session cookie, panel lo
 });
 
 test('API requires auth; settings save works when authed', async () => {
+  // v1.5.1: the content-type gate runs before auth, so a form/body-less POST
+  // is 415 regardless. v1.5.4 (CF-review P1-2): an unauthenticated JSON POST is
+  // a 404 now — the 401 was the only path that confirmed a live panel without a
+  // capability token.
   let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, { method: 'POST', body: '{}' });
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 415);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(res.status, 404);
   const form = new FormData();
   form.set('username', 'admin'); form.set('password', 'integration-password');
   res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
@@ -103,7 +121,7 @@ test('http on a workers.dev host redirects to https; language persists and rende
 });
 
 test('subscription endpoints: links, xray, singbox, clash, rescue', async () => {
-  let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`);
+  let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain${CAP}`);
   assert.equal(res.status, 200);
   // v1.4.0 (I): no fingerprint headers on subscription responses.
   assert.equal(res.headers.get('profile-title'), null);
@@ -120,28 +138,28 @@ test('subscription endpoints: links, xray, singbox, clash, rescue', async () => 
   assert.match(firstLink, /@104\.16\.0\.1:443\?/);
   assert.match(firstLink, /sni=localhost/);
 
-  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/enhanced/xray`);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/enhanced/xray${CAP}`);
   const xray = await res.json();
   assert.ok(xray.outbounds.some((o) => o.tag === 'fragment'));
-  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/ech/singbox`);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/ech/singbox${CAP}`);
   const sb = await res.json();
   assert.ok(sb.outbounds.some((o) => o.tls && o.tls.ech));
-  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain/clash`);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain/clash${CAP}`);
   assert.match(await res.text(), /proxies:/);
-  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/rescue`);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/rescue${CAP}`);
   assert.equal(res.status, 200);
   const rescue = dec.decode(Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0)));
   assert.match(rescue, /vless:\/\//);
 });
 
 test('QR endpoint: SVG for sub + rescue URLs', async () => {
-  let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`);
+  let res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain${CAP}`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /image\/svg\+xml/);
   const svg = await res.text();
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/);
   assert.match(svg, /<path d="M/);
-  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/rescue`);
+  res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/rescue${CAP}`);
   assert.equal(res.status, 200);
 });
 
@@ -169,7 +187,7 @@ async function readUntil(res, needle, timeoutMs = 15000) {
 }
 
 test('VLESS over XHTTP (stream-one) end-to-end to local echo server', async () => {
-  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/xhttp/vless`, {
+  const res = await mf.dispatchFetch(`${BASE}${tp('vless', 'xhttp')}`, {
     method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: vlessFrameToEcho('xhttp-ping'),
   });
   assert.equal(res.status, 200);
@@ -185,7 +203,7 @@ test('VLESS over gRPC (Gun framing) end-to-end to local echo server', async () =
   frame[0] = 0;
   frame[1] = (msg.length >>> 24) & 0xff; frame[2] = (msg.length >>> 16) & 0xff; frame[3] = (msg.length >>> 8) & 0xff; frame[4] = msg.length & 0xff;
   frame.set(msg, 5);
-  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/grpc/vless/bve/Tun`, {
+  const res = await mf.dispatchFetch(`${BASE}${tp('vless', 'grpc')}/Tun`, {
     method: 'POST', headers: { 'content-type': 'application/grpc' }, body: frame,
   });
   assert.equal(res.status, 200);
@@ -194,7 +212,7 @@ test('VLESS over gRPC (Gun framing) end-to-end to local echo server', async () =
 });
 
 test('VLESS over WebSocket end-to-end via cloudflare:sockets to local echo server', async () => {
-  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/vless`, { headers: { Upgrade: 'websocket' } });
+  const res = await mf.dispatchFetch(`${BASE}${tp('vless', 'ws')}`, { headers: { Upgrade: 'websocket' } });
   assert.equal(res.status, 101);
   const ws = res.webSocket;
   assert.ok(ws, 'expected a webSocket in the 101 response');
@@ -232,8 +250,8 @@ test('unknown sub variant/format and QR variant 404 instead of defaulting to pla
     assert.equal(res.status, 404, path);
   }
   // The known routes still work.
-  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`)).status, 200);
-  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`)).status, 200);
+  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain${CAP}`)).status, 200);
+  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain${CAP}`)).status, 200);
 });
 
 test('security headers ride on 302s, sub bodies and QR (M9)', async () => {
@@ -244,10 +262,10 @@ test('security headers ride on 302s, sub bodies and QR (M9)', async () => {
   assert.equal(login.headers.get('x-frame-options'), 'DENY');
   assert.equal(login.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(login.headers.get('strict-transport-security'));
-  const sub = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain`);
+  const sub = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/sub/plain${CAP}`);
   assert.equal(sub.headers.get('x-frame-options'), 'DENY');
   assert.equal(sub.headers.get('x-content-type-options'), 'nosniff');
-  const qr = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain`);
+  const qr = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/qr/plain${CAP}`);
   assert.equal(qr.headers.get('x-frame-options'), 'DENY');
   const notFound = await mf.dispatchFetch(`${BASE}/nope`);
   assert.equal(notFound.headers.get('x-frame-options'), 'DENY');
@@ -261,7 +279,7 @@ test('POST to the warp conf URL does not register a Warp identity', async () => 
   // No Warp is configured in this fixture, so conf answers 404 — the
   // point is that the POST must NOT silently register one (the old
   // route order matched the registration branch first).
-  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/warp/conf`, { method: 'POST', headers: { cookie } });
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/warp/conf`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{}' });
   assert.equal(res.status, 404);
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   const get = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/warp/conf`, { headers: { cookie } });
@@ -303,7 +321,7 @@ test('v1.4.2 (L1): logout revokes the session — the old cookie stops working',
   const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
   assert.equal(login.status, 302);
   const cookie = login.headers.get('set-cookie');
-  const out = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/logout`, { headers: { cookie }, redirect: 'manual' });
+  const out = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/logout`, { method: 'POST', headers: { cookie }, redirect: 'manual' });
   assert.equal(out.status, 302);
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
   const stale = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie }, redirect: 'manual' });
@@ -363,4 +381,101 @@ test('password change rotates the JWT secret: pre-change session dies (M7)', asy
   const login2 = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form2, redirect: 'manual' });
   assert.equal(login2.status, 302);
   assert.match(login2.headers.get('set-cookie'), /bve_session=/);
+});
+
+// ---- v1.5.1 hardening regressions ----
+
+test('v1.5.1: logout is POST-only (a cross-site GET cannot sign the owner out)', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password-2');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', body: form, redirect: 'manual' });
+  const cookie = login.headers.get('set-cookie');
+  const get = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/logout`, { headers: { cookie }, redirect: 'manual' });
+  assert.equal(get.status, 405);
+  assert.equal(get.headers.get('allow'), 'POST');
+  // the session is still valid after the refused GET
+  assert.equal((await mf.dispatchFetch(`${BASE}/${cfg.securePath}/`, { headers: { cookie } })).status, 200);
+});
+
+test('v1.5.1: the panel honours ?lang= for display without persisting it', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password-2');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.201' }, body: form, redirect: 'manual' });
+  assert.equal(login.status, 302, 'login must succeed before this test can judge rendering');
+  const cookie = login.headers.get('set-cookie');
+  const fa = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/?lang=fa`, { headers: { cookie } });
+  assert.equal(fa.status, 200);
+  assert.match(await fa.text(), /dir="rtl"/);
+  const en = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/?lang=en`, { headers: { cookie } });
+  assert.match(await en.text(), /dir="ltr"/);
+  // unknown language falls back to the persisted one, it is not echoed
+  const bogus = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/?lang=zz`, { headers: { cookie } });
+  assert.equal(bogus.status, 200);
+});
+
+test('v1.5.1: a DoH proxy is off unless the owner enabled it', async () => {
+  // defaultConfig() has dohEnabled: false, so the route is a plain 404 even
+  // with a valid capability token — indistinguishable from a wrong token.
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/dns-query${CAP}`);
+  assert.equal(res.status, 404);
+});
+
+// ---- v1.5.4: unbounded request bodies and unbounded clean-IP lists ----
+
+test('v1.5.4: an oversized authenticated API body is refused before it is parsed', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password-2');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.202' }, body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  // 200 KiB of JSON — far past the 64 KiB cap, and pure padding on a key that
+  // no handler reads. It must be a 413, never a buffered-then-ignored body.
+  const huge = JSON.stringify({ lang: 'en', pad: 'x'.repeat(200 * 1024) });
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: huge,
+  });
+  assert.equal(res.status, 413);
+  const body = await res.json();
+  assert.equal(body.ok, false);
+});
+
+test('v1.5.4: a clean-IP list is capped before it multiplies the subscription', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password-2');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.203' }, body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  const lines = Array.from({ length: 400 }, (_, i) => `104.${16 + (i % 8)}.${i % 256}.${(i % 250) + 1}`).join('\n');
+  const res = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ cleanIPsText: lines }),
+  });
+  assert.equal(res.status, 200, 'a legal body under the cap still works');
+  const kv = await mf.getKVNamespace('BVE_STORE');
+  const stored = JSON.parse(await kv.get('config'));
+  assert.equal(stored.cleanIPs.length, 60, 'the list is clamped to MAX_CLEAN_IPS');
+});
+
+test('v1.5.4 (audit P2-1): the API stores [] for "no ports" and null for "all ports"', async () => {
+  const form = new FormData();
+  form.set('username', 'admin'); form.set('password', 'integration-password-2');
+  const login = await mf.dispatchFetch(`${BASE}/${cfg.securePath}/login`, { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.204' }, body: form, redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = login.headers.get('set-cookie');
+  const kv = await mf.getKVNamespace('BVE_STORE');
+  const post = (ports) => mf.dispatchFetch(`${BASE}/${cfg.securePath}/api/settings`, {
+    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ portsPlain: ports }),
+  });
+
+  // every box unticked: the owner means "serve none", and that must survive.
+  assert.equal((await post([])).status, 200);
+  assert.deepEqual(JSON.parse(await kv.get('config')).portsPlain, [], 'an explicit empty selection is stored as []');
+
+  // every box ticked: the compact representation of "the whole ladder".
+  const all = (await import('../src/config.js')).PORT_LADDER_PLAIN;
+  assert.equal((await post(all)).status, 200);
+  assert.equal(JSON.parse(await kv.get('config')).portsPlain, null, 'a full selection is stored as null');
+
+  // a subset round-trips exactly.
+  assert.equal((await post([2052, 2086])).status, 200);
+  assert.deepEqual(JSON.parse(await kv.get('config')).portsPlain, [2052, 2086]);
 });

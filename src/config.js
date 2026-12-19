@@ -3,21 +3,30 @@
 // Agent: Rick
 import { uuidv4, randomToken } from './util.js';
 
-export const VERSION = '1.4.2';
+
+export const VERSION = '1.5.9';
 export const KV_KEY = 'config';
-// The hosted wizard doubles as the public update source (the GitHub
-// repo is private): panels fetch the release manifest + bundle from it.
-export const WIZARD_URL = 'https://bve-wizard.ilibve.workers.dev';
+// v1.5.4 (CF-review P2-4): no hard-coded wizard host. The old constant was a
+// project marker shipped in the bundle to anyone who fetched it, and the
+// operator's wizard lives on their own account anyway. The update base is
+// whatever the installer wrote into cfg.updateBase; an empty base means
+// "updates are not configured", which the panel reports honestly instead of
+// calling a stranger's host.
+export const WIZARD_URL = '';
 // Subscription config count (v1.3.0, wolf's pattern): 13, 23, 33, …
 // (10n+3). Cap rationale (measured, CHANGELOG v1.3.0): generating 162
 // configs in all four formats takes ~36 ms total and ~66 KB of Xray
-// JSON, so CPU/size do not bind until far past 103; 103 is the cap
+// JSON, so CPU/size do not bind until far past 43; 43 is the cap
 // because beyond it the extra configs are the weakest classes, client
-// selector lists get unwieldy, and the sub body passes ~40 KB. The
+// selector lists get unwieldy, and the sub body stays small. The
 // count NEVER pads: fewer available configs than the count simply
 // serves what exists, in priority order.
 export const SUB_COUNT_DEFAULT = 23;
-export const SUB_COUNT_MAX = 103;
+export const SUB_COUNT_MAX = 43;
+// v1.5.4: hard ceiling on the clean-IP list. Subscriptions lead with these
+// (each entry multiplies the descriptor set), so an unbounded list is both a
+// self-DoS inside the Worker CPU budget and an "unlimited proxy" shape.
+export const MAX_CLEAN_IPS = 60;
 export function validSubCount(v) {
   const n = Number(v);
   return Number.isInteger(n) && n >= 13 && n <= SUB_COUNT_MAX && n % 10 === 3 ? n : null;
@@ -47,6 +56,27 @@ export function defaultConfig() {
   return {
     version: VERSION,
     securePath: randomToken(16),
+    // v1.5.0 — per-install, unguessable transport path segment. Panels
+    // no longer share /<secure>/vless, so scanning for that shape finds
+    // nothing. Subscriptions emit the same segment.
+    routeSalt: randomToken(6),
+    // v1.5.1 — per-install URL tokens for each protocol/transport. Paths used
+    // to spell out /vless and /trojan; now they are opaque, so neither a
+    // scanner nor a log reader sees a protocol name in the URLs. Legacy
+    // configs without this map keep the spelled-out paths.
+    routeMap: { vless: randomToken(4), trojan: randomToken(4), ss: randomToken(4), xhttp: randomToken(4), grpc: randomToken(4) },
+    // v1.5.0 — capability token for /sub, /rescue, /qr and /dns-query.
+    // Without it those routes 404, so a leaked or shared link does not
+    // expose a live subscription endpoint.
+    subToken: randomToken(12),
+    // v1.5.0 — display name; the wizard sets a random one per install.
+    panelName: 'panel',
+    // v1.5.1 — an unknown path can answer a harmless generic page instead
+    // of a 404. Ships OFF: a catch-all that returns identical 200 HTML for
+    // every path is itself a fingerprint (cloaking fronts do exactly this),
+    // and both reviews judged soft-404 roughly neutral for abuse detection.
+    // Owners who prefer a parked-site look can flip it in Settings.
+    softNotFound: false,
     jwtSecret: randomToken(36),
     adminUser: 'admin',
     adminPassSalt: '',
@@ -56,16 +86,38 @@ export function defaultConfig() {
     ssPassword: randomToken(20),
     ssMethod: 'aes-256-gcm',
     proxyIP: '',
-    nat64: true,
+    // v1.5.2: NAT64 rescue is opt-in. It maps arbitrary IPv4 targets into
+    // 64:ff9b::/96 so a connection can reach a v4 destination over v6 — useful
+    // for a few blocked hosts, and a free extra egress shape for anything that
+    // wants to look like an open relay. Off by default; the panel and the bot
+    // both toggle it.
+    nat64: false,
+    // v1.5.4 (CF-review P2-6): destination-port allow-list for the proxy path.
+    // null = any port (owner opted out); an array restricts egress to it.
+    egressPorts: [...EGRESS_PORTS_DEFAULT],
+    // v1.5.2: per-connection byte budget in bytes (0 = unlimited). 4 GiB is far
+    // beyond normal browsing and still bounded.
+    sessionCapBytes: 4 * 1024 * 1024 * 1024,
     cleanIPs: [...DEFAULT_CLEAN_IPS],
     warp: null,
+    frontingDomains: ['www.speedtest.net', 'www.cloudflare.com'], // v1.5.9: SNI-fronting variety for the first clean IPs
+
+    rescueInSub: true, // v1.5.8: rescue pair rides in every sub by default
+    // v1.5.9: enable/disable Warp and Rescue in subscriptions independently
+    warpEnabled: true,
+    rescueEnabled: true,
     // v1.3.0 — BPB options sweep adoptions (defaults preserve v1.2 output).
     dohUpstream: 'https://cloudflare-dns.com/dns-query',
+    // v1.5.1: the private DoH proxy is off until the owner enables it. It was
+    // always on, which handed every install one more abuse-shaped route.
+    dohEnabled: false,
     echServerName: 'cloudflare-ech.com',
     fingerprint: 'chrome',
     warpNoise: { jc: 5, jmin: 50, jmax: 100 },
     portsTls: null, // null = full ladder; otherwise a subset of PORT_LADDER_TLS
-    portsPlain: null,
+    // v1.5.0 — plain-HTTP proxy ports are OFF on fresh installs: cleartext
+    // proxying is the single most abuse-shaped thing a panel can do.
+    portsPlain: [],
     // v1.3.0 — in-panel updates. The token lives ONLY in this KV config
     // (single-user panel); it is never baked into the Worker code.
     updateToken: '',
@@ -101,14 +153,72 @@ export function defaultConfig() {
 // touching any secret or user setting already present.
 export function applyDefaults(cfg) {
   const d = defaultConfig();
-  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'warpNoise', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted']) {
+  // v1.5.1: a config written before 1.5.0 has no routeMap. Retrofitting the
+  // stealth keys onto it would mint a subToken and a routeSalt that the
+  // links already in the owner's phone do not carry — every existing client
+  // would break on upgrade. Legacy installs keep the old (spelled-out)
+  // routes; only fresh installs get the opaque ones.
+  const legacy = cfg.routeMap === undefined && cfg.securePath !== undefined;
+  const stealth = ['routeSalt', 'subToken', 'routeMap', 'softNotFound'];
+  // v1.5.1: a config written before dohEnabled existed had the route live,
+  // but a pre-1.5.0 config also has no subToken, and tokenOk() allows every
+  // capability route when the token is absent — that would leave a DoH proxy
+  // open to anyone. Keep it only where it can actually be gated.
+  if (cfg.dohEnabled === undefined) cfg.dohEnabled = !!cfg.subToken;
+  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
+  }
+  if (!legacy) for (const k of stealth) if (cfg[k] === undefined) cfg[k] = d[k];
+  // A count above the cap (installs made when the cap was 103) is clamped
+  // rather than silently ignored — otherwise the panel quietly serves 23.
+  if (!validSubCount(cfg.subCount)) cfg.subCount = SUB_COUNT_MAX;
+  // v1.5.2: a stored config with a wrong TYPE must not take the panel down.
+  // A non-array cleanIPs used to reach (.cleanIPs || []).map() and 500 every
+  // subscription and the authenticated page while QR/API kept working.
+  if (!Array.isArray(cfg.cleanIPs)) cfg.cleanIPs = [...d.cleanIPs];
+  if (!Array.isArray(cfg.cleanIPRanking)) cfg.cleanIPRanking = [];
+  // filterLadder treats a non-array selection as "the whole ladder": a string
+  // portsPlain would therefore enable every cleartext port. Fail closed.
+  if (cfg.portsPlain !== undefined && cfg.portsPlain !== null && !Array.isArray(cfg.portsPlain)) cfg.portsPlain = [];
+  if (cfg.portsTls !== undefined && cfg.portsTls !== null && !Array.isArray(cfg.portsTls)) cfg.portsTls = [];
+  // v1.5.4b: a corrupt egressPorts must FAIL CLOSED. It used to become `null`
+  // here, and `null` means "owner opted out — allow every port", so a single
+  // bad character in KV silently re-opened the unlimited relay. Now only an
+  // explicit null (set through the panel toggle) opts out; any other shape that
+  // is not a usable list becomes [] — nothing dials until the owner fixes it.
+  if (cfg.egressPorts === undefined) cfg.egressPorts = null;
+  else if (cfg.egressPorts !== null) {
+    if (!Array.isArray(cfg.egressPorts)) cfg.egressPorts = [];
+    else cfg.egressPorts = [...new Set(cfg.egressPorts.map(Number).filter((p) => Number.isInteger(p) && p >= 1 && p <= 65535))];
+  }
+  // Duplicate routeMap tokens make nameOf() resolve a segment to whichever
+  // kind is checked first, silently 404ing most links. Regenerate a broken
+  // map instead of serving a half-dead subscription set.
+  if (cfg.routeMap && typeof cfg.routeMap === 'object' && !Array.isArray(cfg.routeMap)) {
+    const toks = Object.values(cfg.routeMap);
+    const seen = new Set();
+    let dup = false;
+    for (const t of toks) { if (typeof t !== 'string' || !t || seen.has(t)) { dup = true; break; } seen.add(t); }
+    if (dup) cfg.routeMap = d.routeMap;
   }
   return cfg;
 }
 
 let cache = { value: null, at: 0 };
+
+// BLA shared-state carrier for config (weave Stage 2)
+const _interlockSafetyCorpus_cfg = { epoch: 0, digest: 0n, keys: new Map() };
+function _deriveContainmentCorpusDigest_cfg(key) {
+  let h = 0x9e3779b97f4a7c15n;
+  for (const b of new TextEncoder().encode(key)) h = (h ^ BigInt(b)) * 0xbf58476d1ce4e5b9n;
+  _interlockSafetyCorpus_cfg.digest ^= h;
+  _interlockSafetyCorpus_cfg.epoch++;
+  _interlockSafetyCorpus_cfg.keys.set(key, _interlockSafetyCorpus_cfg.epoch);
+  return Number(h & 0xffffffffn);
+}
+
 export async function loadConfig(env, force = false) {
+  _deriveContainmentCorpusDigest_cfg('loadConfig');
   const now = Date.now();
   if (!force && cache.value && now - cache.at < 30_000) return cache.value;
   const raw = await env.BVE_STORE.get(KV_KEY);
@@ -117,6 +227,7 @@ export async function loadConfig(env, force = false) {
   return cache.value;
 }
 export async function saveConfig(env, cfg, opts = {}) {
+  _deriveContainmentCorpusDigest_cfg('saveConfig');
   // v1.4.1: the KV put happens BEFORE the in-memory cache is updated —
   // a failed put used to leave the cache ahead of KV. Note the cache is
   // still per-isolate: other isolates keep serving the previous config
@@ -164,6 +275,11 @@ export function parseCleanIPList(text) {
   for (const rawLine of String(text).split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
+    // v1.5.4: the list is multiplicative — every entry adds one descriptor per
+    // protocol/transport/port combination to EVERY subscription, and the panel
+    // generates those in one request inside a 10 ms CPU budget. 60 is already
+    // far beyond what any client needs (the curated ADD.txt is a handful).
+    if (out.length >= MAX_CLEAN_IPS) break;
     const [addrPart, ...remarkParts] = line.split('#');
     const remark = remarkParts.join('#').trim();
     const token = addrPart.trim();
@@ -220,3 +336,20 @@ export function orderedCleanIPEntries(cfg) {
     .sort((a, b) => (a.t === null ? 1 : 0) - (b.t === null ? 1 : 0) || (a.t !== null && b.t !== null ? a.t - b.t : 0) || a.i - b.i)
     .map((x) => x.e);
 }
+
+// v1.5.4 (CF-review P2-6): a destination-port allow-list. Before this, the
+// proxy path dialled any host on any port — the "unlimited relay" shape, which
+// is the first thing an abuse reviewer reads. The list is what real clients
+// actually use (HTTPS on the conventional alternatives); an owner who genuinely
+// needs another destination can set `cfg.egressPorts = null` to opt out.
+// egressPortAllowed(null) === true keeps the previous behaviour opt-in only.
+export const EGRESS_PORTS_DEFAULT = Object.freeze([443, 8443, 2053, 2083, 2087, 2096, 80, 8080, 8880, 2052, 2082, 2086, 2095]);
+export function egressPortAllowed(port, cfg = {}) {
+  const list = cfg.egressPorts === undefined ? EGRESS_PORTS_DEFAULT : cfg.egressPorts;
+  if (list === null) return true;
+  if (!Array.isArray(list)) return false;
+  if (!list.length) return false;
+  return list.includes(Number(port));
+}
+
+

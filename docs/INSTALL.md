@@ -1,3 +1,6 @@
+> **Historical (v1.4-era) notes.** For the current **v1.5.9** install flow use the hosted wizard,
+> the self-setup zips, and [`SETUP.md`](SETUP.md). This file is kept for project history.
+
 # bve — Install (via the hosted wizard)
 
 Agent: Rick

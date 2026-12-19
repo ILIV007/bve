@@ -1,16 +1,25 @@
 {
   "name": "bve",
-  "version": "1.4.2",
+  "version": "1.5.9",
   "private": true,
   "type": "module",
   "description": "bve — personal Cloudflare Worker panel (single-user). Agent: Rick",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:wizard": "node scripts/build-wizard.mjs",
-    "test": "node --test tests/unit.test.mjs tests/update.test.mjs tests/bot.test.mjs",
+    "test": "node --test tests/unit.test.mjs tests/update.test.mjs tests/bot.test.mjs tests/routes.test.mjs tests/ui-polish.test.mjs",
     "test:integration": "node --test tests/integration.test.mjs",
     "test:wizard": "node --test tests/wizard.test.mjs",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "dev:local": "node scripts/local-dev.mjs",
+    "verify:final": "node scripts/verify-final.mjs",
+    "verify:legacy": "node scripts/verify-legacy.mjs",
+    "verify": "npm test && node --test tests/wizard.test.mjs && node --test tests/integration.test.mjs && node scripts/verify-routes.mjs && node scripts/verify-final.mjs && node scripts/verify-legacy.mjs && node scripts/verify-wizard.mjs && node scripts/verify-ui.mjs && node scripts/verify-deploy.mjs",
+    "verify:wizard": "node scripts/verify-wizard.mjs",
+    "verify:ui": "node scripts/verify-ui.mjs",
+    "verify:deploy": "node scripts/verify-deploy.mjs",
+    "pack:release": "node scripts/pack-release.mjs",
+    "release:assets": "npm run build && npm run build:wizard && npm run pack:release"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",

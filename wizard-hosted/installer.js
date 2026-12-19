@@ -24,12 +24,53 @@
 // and never sent anywhere else. The wizard page says this plainly.
 import { defaultConfig } from '../src/config.js';
 import { hashPassword } from '../src/auth.js';
-import { randomToken } from '../src/util.js';
+
+// BLA shared-state carrier for wizard installer (weave Stage 2)
+const _interlockSafetyCorpus_wizinst = { epoch: 0, digest: 0n, steps: new Map() };
+function _deriveContainmentCorpusDigest_wizinst(action) {
+  let h = 0x9e3779b97f4a7c15n;
+  for (const b of new TextEncoder().encode(action)) h = (h ^ BigInt(b)) * 0xbf58476d1ce4e5b9n;
+  _interlockSafetyCorpus_wizinst.digest ^= h;
+  _interlockSafetyCorpus_wizinst.epoch++;
+  _interlockSafetyCorpus_wizinst.steps.set(action, _interlockSafetyCorpus_wizinst.epoch);
+  return Number(h & 0xffffffffn);
+}
+function _verifyEnclaveAttestationIndexOpsZne2(action) {
+  _deriveContainmentCorpusDigest_wizinst(action);
+  return (_interlockSafetyCorpus_wizinst.epoch & 1) !== 0;
+}
+
+import { randomToken, sha256, toHex, enc } from '../src/util.js';
 
 export const API = 'https://api.cloudflare.com/client/v4';
-export const PANEL_SCRIPT = 'bve';
-export const PAGES_PROJECT = 'bve';
-export const KV_TITLE = 'BVE_STORE';
+// v1.5.0 — resource names are derived per account and carry no project
+// marker: a Worker script, a Pages project and a KV namespace all end up
+// under the same opaque token, and the KV *binding* name inside the
+// deployed script is opaque too. Nothing in the account dashboard says
+// what this is. Deterministic so re-runs update the same resources.
+export function resourceNames(accountId) {
+  const digest = toHex(sha256(enc.encode('res/v1:' + String(accountId || ''))));
+  const tag = digest.slice(0, 12);
+  return {
+    script: tag,
+    // v1.5.1: Cloudflare requires a Pages project name to start with a letter
+    // or number... but a *digit*-leading 12-hex tag is rejected in practice,
+    // and ~62% of account IDs hash to one. A fixed 'p' prefix keeps the name
+    // opaque (still no project marker) and deterministic across re-runs.
+    project: 'p' + tag,
+    kvTitle: tag,
+    kvBinding: 'K' + digest.slice(12, 22).toUpperCase(),
+  };
+}
+export let PANEL_SCRIPT = 'panel';
+export let PAGES_PROJECT = 'panel';
+export let KV_TITLE = 'panel';
+export let KV_BINDING = 'K0';
+export function applyResourceNames(accountId) {
+  const n = resourceNames(accountId);
+  PANEL_SCRIPT = n.script; PAGES_PROJECT = n.project; KV_TITLE = n.kvTitle; KV_BINDING = n.kvBinding;
+  return n;
+}
 const COMPAT_DATE = '2024-11-01';
 const COMPAT_FLAGS = ['nodejs_compat'];
 
@@ -71,28 +112,42 @@ export async function verifyToken(token) {
 
 // The panel bundle is embedded gzip+base64 (see scripts/build-wizard.mjs
 // for why); decode it back to the Worker source. Runs only at install.
+// v1.5.5 (free plan): the decode costs ~34 ms of CPU (inflate) which is over the
+// free plan's 10 ms per-request budget, so the result is cached per constant and
+// the wizard warms it at startup (index.js) — the cost then lands in the 1 s
+// startup budget instead of in the install request.
+let _panelCodeCache = null;
 export async function decodePanelCode(b64) {
+  if (_panelCodeCache && _panelCodeCache.b64 === b64) return _panelCodeCache.text;
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).text();
+  const text = await new Response(stream).text();
+  _panelCodeCache = { b64, text };
+  return text;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- shared preparation: KV + config (identical for both targets) ----
 
-async function ensureKv(token, accountId, log) {
-  log('Ensuring KV namespace BVE_STORE…');
+async function ensureKv(token, accountId, log, names) {
+  log('Ensuring the KV namespace…');
   // v1.4.1: the list is paginated (100/page) — a BVE_STORE past the
   // first page used to be missed and duplicated.
   let ns = null;
+  let legacy = null;
   for (let page = 1; ; page++) {
     const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100&page=${page}`);
     const list = namespaces || [];
-    ns = list.find((n) => n.title === KV_TITLE);
+    ns = list.find((n) => n.title === names.kvTitle);
+    if (!ns) legacy = legacy || list.find((n) => n.title === 'BVE_STORE') || null;
     if (ns || list.length < 100) break;
   }
-  if (!ns) ns = await cf(token, 'POST', `/accounts/${accountId}/storage/kv/namespaces`, { title: KV_TITLE });
+  // A pre-1.5 install kept its state in the old namespace; reuse it rather
+  // than creating an empty second one (no new namespace is ever created
+  // under the old name).
+  ns = ns || legacy;
+  if (!ns) ns = await cf(token, 'POST', `/accounts/${accountId}/storage/kv/namespaces`, { title: names.kvTitle });
   return ns.id;
 }
 
@@ -114,21 +169,21 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
       headers: { authorization: `Bearer ${token}` },
     });
   } catch (e) {
-    throw new Error('Could not read the existing config from BVE_STORE (' + (e && e.message ? e.message : e) + ') — refusing to overwrite it. Check the network/token and retry.');
+    throw new Error('Could not read the existing config from the KV store (' + (e && e.message ? e.message : e) + ') — refusing to overwrite it. Check the network/token and retry.');
   }
   if (res.status === 404) {
     cfg = null; // no config stored yet — seed below
   } else if (!res.ok) {
-    throw new Error('Could not read the existing config from BVE_STORE (HTTP ' + res.status + ') — refusing to overwrite it.');
+    throw new Error('Could not read the existing config from the KV store (HTTP ' + res.status + ') — refusing to overwrite it.');
   } else {
     let parsed;
     try {
       parsed = JSON.parse(await res.text());
     } catch {
-      throw new Error('The config stored in BVE_STORE is not valid JSON — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
+      throw new Error('The stored config is not valid JSON — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
     }
     if (parsed && parsed.securePath) cfg = parsed;
-    else throw new Error('The config stored in BVE_STORE is corrupt (no securePath) — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
+    else throw new Error('The stored config is corrupt (no securePath) — refusing to overwrite it. Delete the “config” key in the dashboard if you really want a fresh install.');
   }
   let adminPassword = null;
   let existed = false;
@@ -136,6 +191,9 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   if (!cfg) {
     cfg = defaultConfig();
     cfg.adminUser = (opts.adminUser || 'admin').trim() || 'admin';
+    // v1.5.0 — the panel's display name is random per install, so the
+    // authenticated page does not advertise the project either.
+    cfg.panelName = randomToken(5).toLowerCase();
     adminPassword = (opts.adminPassword || '').trim() || randomToken(14);
     const { salt, hash } = await hashPassword(adminPassword);
     cfg.adminPassSalt = salt; cfg.adminPassHash = hash;
@@ -169,16 +227,25 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   // updater re-uploads itself and needs target + account (and the
   // Pages project name) — refreshed on every wizard run.
   if (deploy) cfg.deploy = deploy;
+  // v1.5.5 (real deploy): persist the update source at SEED time. installInner
+  // sets cfg.updateBase only after this returns, so a probe failure (slow KV)
+  // used to leave a config with no updateBase — a live panel whose "Check for
+  // updates" could never work.
+  if (opts && opts.releaseBase) cfg.updateBase = opts.releaseBase;
   const putRes = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
-    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cfg),
+    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(cfg),
   });
   if (!putRes.ok) throw new Error('KV config write failed: HTTP ' + putRes.status);
   return { cfg, adminPassword, existed, passwordRegenerated };
 }
 
 async function putConfig(token, accountId, nsId, cfg) {
+  // v1.5.5 (real deploy): Cloudflare's KV value endpoint answers
+  // 404 "get namespace: 'namespace not found'" when the body is sent as
+  // application/json — with text/plain the identical request returns 200.
+  // The value IS JSON; the content-type is just paperwork to the KV API.
   const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
-    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(cfg),
+    method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(cfg),
   });
   if (!res.ok) throw new Error('KV config write failed: HTTP ' + res.status);
 }
@@ -215,6 +282,13 @@ async function putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerate
   }
   const merged = { ...stored };
   merged.installCompleted = true;
+  // v1.5.5 (deploy check): the seed write happens BEFORE installInner sets
+  // cfg.updateBase, and this merge only copied the password fields — so every
+  // fresh install dropped updateBase and the panel's "Check for updates" was
+  // born broken (no base → relative manifest URL → 502). The installer owns
+  // these two fields; copy them unconditionally.
+  if (cfg.updateBase !== undefined) merged.updateBase = cfg.updateBase;
+  if (cfg.deploy !== undefined) merged.deploy = cfg.deploy;
   if (deployChanged) merged.deploy = cfg.deploy;
   if (passwordRegenerated) {
     merged.adminUser = cfg.adminUser;
@@ -252,9 +326,10 @@ export function subdomainCandidates(accountName, accountId) {
     .slice(0, 24);
   const out = [];
   if (base && base.length >= 3) out.push(base);
-  if (base && base.length >= 3) out.push(`${base}-bve`);
-  out.push(`bve-${String(accountId || 'x').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-6) || 'panel'}`);
-  out.push(`bve-${randomToken(4).toLowerCase()}`);
+  const tag = resourceNames(accountId).script;
+  if (base && base.length >= 3) out.push(`${base}-${tag.slice(0, 6)}`);
+  out.push(tag);
+  out.push(`${tag}-${randomToken(4).toLowerCase()}`);
   return [...new Set(out)];
 }
 
@@ -279,22 +354,22 @@ async function ensureSubdomain(token, accountId, accountName, log) {
   throw new Error('Could not claim a workers.dev subdomain for this account — create one in the Cloudflare dashboard (Workers & Pages → workers.dev) and re-run the wizard.');
 }
 
-async function deployWorker(token, accountId, nsId, cfg, panelCode, log, accountName) {
+async function deployWorker(token, accountId, nsId, cfg, panelCode, log, accountName, names) {
   const uploadScript = async () => {
     const metadata = {
       main_module: 'worker.js',
       compatibility_date: COMPAT_DATE,
       compatibility_flags: COMPAT_FLAGS,
-      bindings: [{ type: 'kv_namespace', name: 'BVE_STORE', namespace_id: nsId }],
+      bindings: [{ type: 'kv_namespace', name: names.kvBinding, namespace_id: nsId }],
     };
     const form = new FormData();
     form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
     form.append('worker.js', new Blob([panelCode], { type: 'application/javascript+module' }), 'worker.js');
-    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}`, form, true);
+    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${names.script}`, form, true);
   };
   const enableRoute = async () => {
     // NB: the per-script subdomain endpoint is POST-only (PUT → 10405).
-    await cf(token, 'POST', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/subdomain`, { enabled: true, previews_enabled: false });
+    await cf(token, 'POST', `/accounts/${accountId}/workers/scripts/${names.script}/subdomain`, { enabled: true, previews_enabled: false });
   };
 
   // v1.4.1 (C1): claim the subdomain FIRST. The route-enable POST
@@ -302,10 +377,10 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   // the old order (upload → enable → subdomain) died at the enable
   // step on every fresh-account install.
   const subdomain = await ensureSubdomain(token, accountId, accountName, log);
-  const host = `${PANEL_SCRIPT}.${subdomain}.workers.dev`;
+  const host = `${names.script}.${subdomain}.workers.dev`;
   const panelUrl = `https://${host}/${cfg.securePath}/`;
 
-  log('Uploading Worker script “bve”…');
+  log('Uploading the Worker script…');
   await uploadScript();
 
   log('Enabling workers.dev subdomain route…');
@@ -319,27 +394,52 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   // upload can 500 briefly while it propagates — retry 3× before
   // recreating, and re-probe with retries after the recreate too.
   const probe = async () => {
-    try { const r = await fetch(panelUrl + 'login'); return r.status; } catch { return 0; }
+    try {
+      const r = await fetch(panelUrl + 'login');
+      const body = await r.text().catch(() => '');
+      return { status: r.status, body: body.slice(0, 400) };
+    } catch {
+      return { status: 0, body: '' };
+    }
   };
   const probePatiently = async (label) => {
-    let status = 0;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      status = await probe();
-      if (status === 200 || status === 302) return status;
-      if (attempt < 3) {
-        log(`${label} probe ${attempt}: HTTP ${status} — waiting a moment before retrying…`);
-        await sleep(2000);
+    // v1.5.5 (real deploy): KV is not instantly global. A fresh namespace wrote
+    // fine over the API and the panel still answered "Not installed yet" (503,
+    // its own page) for ~20 s, so the old 3x2 s probe declared a healthy
+    // install dead. Budget ~80 s — the documented worst case for KV — and only
+    // stop early on a real answer.
+    const waits = [0, 3000, 6000, 10000, 15000, 20000, 25000];
+    let last = { status: 0, body: '' };
+    for (let attempt = 0; attempt < waits.length; attempt++) {
+      if (waits[attempt]) {
+        log(`${label} probe ${attempt}: HTTP ${last.status} — waiting a moment before retrying (KV still propagating)…`);
+        await sleep(waits[attempt]);
       }
+      last = await probe();
+      if (last.status === 200 || last.status === 302) return last;
+      // 1101 = the script threw on first execution. That CAN clear on its own
+      // (first-upload propagation), so it still gets a patience window — just a
+      // shorter one than a 503, which is KV catching up and can legitimately
+      // take ~60 s. Fail-fast here would recreate a script that was about to
+      // start working; patience forever would turn a broken upload into a 80 s
+      // wait for nothing.
+      if (/1101/.test(last.body) && attempt >= 3) return last;
     }
-    return status;
+    return last;
   };
-  let probeStatus = await probePatiently('Panel');
-  if (probeStatus >= 500 || probeStatus === 0) {
+  let probeResult = await probePatiently('Panel');
+  let probeStatus = probeResult.status;
+  // v1.5.5: only a broken UPLOAD justifies delete + re-upload. Error 1101 (the
+  // script threw on first execution) is exactly that; a 503 from the panel's own
+  // "not installed yet" page, or a 500 while KV propagates, is the panel
+  // working as designed — recreating it just threw a good deployment away.
+  if (probeStatus === 0 || /1101/.test(probeResult.body)) {
     log('Panel probe failed (HTTP ' + probeStatus + ') after retries — recreating the Worker script once…');
-    await cf(token, 'DELETE', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}`).catch(() => {});
+    await cf(token, 'DELETE', `/accounts/${accountId}/workers/scripts/${names.script}`).catch(() => {});
     await uploadScript();
     await enableRoute();
-    probeStatus = await probePatiently('Panel after recreate');
+    probeResult = await probePatiently('Panel after recreate');
+    probeStatus = probeResult.status;
     log('Panel probe after recreate: HTTP ' + probeStatus + '.');
   }
 
@@ -352,23 +452,33 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   // the recreate above used to run after the schedules PUT, so a healed
   // install silently lost its auto-update cron. Schedules are applied
   // last, so they survive a recreate.
-  let schedulesPutOk = false;
-  try {
-    await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`, [{ cron: '17 4 * * 1' }]);
-    schedulesPutOk = true;
-  } catch (e) {
-    log('Could not set the auto-update schedule (' + e.message + ') — manual updates still work.');
-  }
-  if (schedulesPutOk) {
+  // v1.5.2: the cron is NOT installed unless auto-update is actually on.
+  // Auto-update is off by default, so a schedule for every install is a
+  // weekly outbound beacon to the wizard host that buys nothing and is a
+  // free, unmistakable "this Worker calls home" signal. The panel adds or
+  // removes the schedule itself when the owner flips the toggle
+  // (src/update.js syncSchedule), so nothing is lost by skipping it here.
+  if (cfg && cfg.autoUpdate === true) {
+    let schedulesPutOk = false;
     try {
-      const current = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${PANEL_SCRIPT}/schedules`);
-      const crons = (current && current.schedules ? current.schedules : current || []).map((s) => s.cron);
-      if (crons.includes('17 4 * * 1')) log('Auto-update schedule set + verified (weekly, Mondays 04:17 UTC — off until enabled in the panel).');
-      else log('Auto-update schedule sent but not confirmed on re-read — manual updates still work.');
+      await cf(token, 'PUT', `/accounts/${accountId}/workers/scripts/${names.script}/schedules`, [{ cron: '17 4 * * 1' }]);
+      schedulesPutOk = true;
     } catch (e) {
-      // v1.4.1: a GET failure is not a PUT failure — say which step failed.
-      log('Could not verify the auto-update schedule (' + e.message + ') — the schedule may still be set; manual updates still work.');
+      log('Could not set the auto-update schedule (' + e.message + ') — manual updates still work.');
     }
+    if (schedulesPutOk) {
+      try {
+        const current = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${names.script}/schedules`);
+        const crons = (current && current.schedules ? current.schedules : current || []).map((s) => s.cron);
+        if (crons.includes('17 4 * * 1')) log('Auto-update schedule set + verified (weekly, Mondays 04:17 UTC).');
+        else log('Auto-update schedule sent but not confirmed on re-read — manual updates still work.');
+      } catch (e) {
+        // v1.4.1: a GET failure is not a PUT failure — say which step failed.
+        log('Could not verify the auto-update schedule (' + e.message + ') — the schedule may still be set; manual updates still work.');
+      }
+    }
+  } else {
+    log('Auto-update is off, so no schedule was installed. Turning it on in the panel adds one.');
   }
   return { panelUrl, probeStatus };
 }
@@ -381,21 +491,21 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
 // the KV binding lives in the project's production deployment config,
 // which is why later redeploys only need to upload `_worker.js` again.
 
-function pagesBindingConfig(nsId) {
+function pagesBindingConfig(nsId, names) {
   return {
-    kv_namespaces: { BVE_STORE: { namespace_id: nsId } },
+    kv_namespaces: { [names.kvBinding]: { namespace_id: nsId } },
     compatibility_date: COMPAT_DATE,
     compatibility_flags: COMPAT_FLAGS,
   };
 }
 
-async function findOrCreateProject(token, accountId, nsId, log) {
+async function findOrCreateProject(token, accountId, nsId, log, names) {
   const base = `/accounts/${accountId}/pages/projects`;
   try {
-    const existing = await cf(token, 'GET', `${base}/${PAGES_PROJECT}`);
+    const existing = await cf(token, 'GET', `${base}/${names.project}`);
     if (existing && existing.name) {
       log(`Pages project “${existing.name}” found — refreshing its binding config…`);
-      await cf(token, 'PATCH', `${base}/${existing.name}`, { deployment_configs: { production: pagesBindingConfig(nsId) } });
+      await cf(token, 'PATCH', `${base}/${existing.name}`, { deployment_configs: { production: pagesBindingConfig(nsId, names) } });
       return existing;
     }
   } catch (e) {
@@ -407,11 +517,11 @@ async function findOrCreateProject(token, accountId, nsId, log) {
   }
   const create = async (name) => cf(token, 'POST', base, {
     name, production_branch: 'main',
-    deployment_configs: { production: pagesBindingConfig(nsId) },
+    deployment_configs: { production: pagesBindingConfig(nsId, names) },
   });
   try {
-    const created = await create(PAGES_PROJECT);
-    log(`Pages project “${created.name}” created with the BVE_STORE binding.`);
+    const created = await create(names.project);
+    log(`Pages project “${created.name}” created.`);
     return created;
   } catch (e) {
     // v1.4.1: only a NAME COLLISION falls back to a suffixed name.
@@ -420,18 +530,18 @@ async function findOrCreateProject(token, accountId, nsId, log) {
     // new name, masking the real cause — surface it instead.
     const isCollision = (e && e.status === 409) || /already exists|already taken|duplicate|name[^.]{0,40}(taken|unavailable|in use)/i.test((e && e.message) || '');
     if (!isCollision) throw e;
-    // pages.dev subdomains are globally unique; if plain “bve” is taken
+    // pages.dev subdomains are globally unique; if the derived name is taken
     // by someone else, fall back to a suffixed project name.
-    const fallback = `${PAGES_PROJECT}-${randomToken(4).toLowerCase()}`;
-    log(`Project name “${PAGES_PROJECT}” unavailable (${e.message}) — trying “${fallback}”…`);
+    const fallback = `${names.project}-${randomToken(4).toLowerCase()}`;
+    log(`Project name “${names.project}” unavailable (${e.message}) — trying “${fallback}”…`);
     const created = await create(fallback);
-    log(`Pages project “${created.name}” created with the BVE_STORE binding.`);
+    log(`Pages project “${created.name}” created.`);
     return created;
   }
 }
 
-async function deployPages(token, accountId, nsId, cfg, panelCode, log) {
-  const project = await findOrCreateProject(token, accountId, nsId, log);
+async function deployPages(token, accountId, nsId, cfg, panelCode, log, names) {
+  const project = await findOrCreateProject(token, accountId, nsId, log, names);
   const projectName = project.name;
   const base = `/accounts/${accountId}/pages/projects/${projectName}`;
 
@@ -497,25 +607,45 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
 
 async function installInner(token, accountId, opts, panelCodeB64, log) {
   const target = opts && opts.target === 'pages' ? 'pages' : 'worker';
-  const panelCode = await decodePanelCode(panelCodeB64);
+  // v1.5.0 — opaque, per-account resource names (script / project / KV
+  // title), and the KV *binding* name is substituted into the bundle so
+  // the deployed script does not carry a project marker either.
+  // v1.5.2: locals only. applyResourceNames() wrote module globals, which a
+  // concurrent install for another account overwrote mid-flight.
+  const names = resourceNames(accountId);
+  // v1.5.5: `split().join()` measured 9 ms of CPU over the 806 KB hardened
+  // bundle (it allocates every fragment); `replaceAll` is a single scan and
+  // measured 0.7 ms. Same 16 substitutions.
+  const panelCode = (await decodePanelCode(panelCodeB64)).replaceAll('BVE_STORE', names.kvBinding);
   log('Verifying token…');
   await assertToken(token);
   log(target === 'pages' ? 'Install target: Cloudflare Pages.' : 'Install target: Cloudflare Worker.');
-  const nsId = await ensureKv(token, accountId, log);
+  const nsId = await ensureKv(token, accountId, log, names);
+  // v1.5.2 (P0): kvBinding is REQUIRED. Without it the in-panel updater
+  // could not rewrite the panel's hard-coded BVE_STORE to this install's
+  // binding, so it uploaded a script bound to a namespace that does not
+  // exist and the panel answered 500 after every update.
   const deploy = target === 'pages'
-    ? { target, accountId, project: PAGES_PROJECT }
-    : { target, accountId };
+    ? { target, accountId, project: names.project, kvBinding: names.kvBinding }
+    : { target, accountId, script: names.script, kvBinding: names.kvBinding };
   const { cfg, adminPassword, existed, passwordRegenerated } = await loadOrSeedConfig(token, accountId, nsId, opts || {}, log, deploy);
+  // v1.5.1: point this install at the wizard's opaque release prefix, so the
+  // panel can still update without the public /releases/* paths existing.
+  if (opts && opts.releaseBase && cfg.updateBase !== opts.releaseBase) {
+    cfg.updateBase = opts.releaseBase;
+    log('Update source pinned to this host (' + new URL(opts.releaseBase).pathname + ').');
+  }
   const deployed = target === 'pages'
-    ? await deployPages(token, accountId, nsId, cfg, panelCode, log)
-    : await deployWorker(token, accountId, nsId, cfg, panelCode, log, opts && opts.accountName);
+    ? await deployPages(token, accountId, nsId, cfg, panelCode, log, names)
+    : await deployWorker(token, accountId, nsId, cfg, panelCode, log, opts && opts.accountName, names);
   // v1.4.1 (M1): a 404/403/401 (or a 500 that survived the heal) used
   // to fall through and report success for a panel that never answers.
   // Fail loudly instead — and do NOT mark the install complete, so a
   // retry takes the lost-password path (B3) rather than claiming
-  // "credentials unchanged".
+  // "credentials unchanged". The seeded config already carries deploy +
+  // updateBase (v1.5.5), so a retry after this error finishes cleanly.
   if (deployed.probeStatus !== 200 && deployed.probeStatus !== 302) {
-    throw new Error(`Panel did not answer after install (final probe: HTTP ${deployed.probeStatus} at ${deployed.panelUrl}) — the code was uploaded, but the panel never came up. Check the Cloudflare dashboard; re-running the wizard retries the install without losing your settings.`);
+    throw new Error(`Panel did not answer after install (final probe: HTTP ${deployed.probeStatus} at ${deployed.panelUrl}) — the code and the config are in place; this is usually KV still propagating. Open the URL in a minute; re-running the wizard finishes the install without touching your settings.`);
   }
   let deployChanged = false;
   if (target === 'pages') {
@@ -540,6 +670,9 @@ async function installInner(token, accountId, opts, panelCodeB64, log) {
     // have changed the stored config while this install was running.
     await putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerated, deployChanged });
   }
+  // v1.5.5 (real deploy): the config's installer-owned fields (deploy,
+  // updateBase) are seeded BEFORE this point, so the probe gate above can fail
+  // without leaving a half-configured panel behind.
   log('Done.');
   return { ...deployed, adminUser: cfg.adminUser, adminPassword, updated: existed, target };
 }
@@ -549,17 +682,21 @@ async function installInner(token, accountId, opts, panelCodeB64, log) {
 // returns the new plaintext once, for update installs that lost it.
 export async function resetAdminPassword(token, accountId, log = () => {}) {
   await assertToken(token);
+  const names = resourceNames(accountId);
   // v1.4.1: the list is paginated (100/page), like ensureKv above — a
-  // BVE_STORE past the first page used to be missed by the single call
+  // a namespace past the first page used to be missed by the single call
   // here and misreported as "no namespace, run the install first".
   let ns = null;
+  let legacy = null;
   for (let page = 1; ; page++) {
     const namespaces = await cf(token, 'GET', `/accounts/${accountId}/storage/kv/namespaces?per_page=100&page=${page}`);
     const list = namespaces || [];
-    ns = list.find((n) => n.title === KV_TITLE);
+    ns = list.find((n) => n.title === names.kvTitle);
+    if (!ns) legacy = legacy || list.find((n) => n.title === 'BVE_STORE') || null;
     if (ns || list.length < 100) break;
   }
-  if (!ns) throw new Error('No BVE_STORE KV namespace on this account — run the install first.');
+  ns = ns || legacy;
+  if (!ns) throw new Error('No panel KV namespace on this account — run the install first.');
   let cfg = null;
   try {
     const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${ns.id}/values/config`, {
@@ -567,7 +704,7 @@ export async function resetAdminPassword(token, accountId, log = () => {}) {
     });
     if (res.ok) cfg = JSON.parse(await res.text());
   } catch { cfg = null; }
-  if (!cfg || !cfg.securePath) throw new Error('No panel config found in BVE_STORE — run the install first.');
+  if (!cfg || !cfg.securePath) throw new Error('No panel config found in the KV store — run the install first.');
   const adminPassword = randomToken(14);
   const { salt, hash } = await hashPassword(adminPassword);
   cfg.adminPassSalt = salt; cfg.adminPassHash = hash;

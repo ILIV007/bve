@@ -1,127 +1,212 @@
 # 🪼 bve
 
-**bve** is a personal, single-user Cloudflare panel — a clean-room build
-inspired by the best of BPB-Worker-Panel and edgetunnel (design
-references only; no code copied). It runs entirely inside **one**
-Cloudflare account: no custom domain, no second host, nothing extra.
+**bve** is a personal, single-user Cloudflare Worker panel for subscription links and
+privacy tooling. It runs inside **one Cloudflare account** (a Worker + one KV namespace)
+with no custom domain required. The source is open in this repository; every release ships
+**pre-hardened, self-setup zips** so you do not have to build anything to install it.
 
-> ### 🚀 Install yours in about a minute → **[bve-wizard.ilibve.workers.dev](https://bve-wizard.ilibve.workers.dev/)**
-> Open the wizard, paste your own Cloudflare API token, pick **Worker**
-> or **Pages**, and watch the live terminal install your panel.
+> ### 🚀 Install yours in about a minute
+> Open the wizard → **<https://iv.ivbve.workers.dev/>**
+> (prefix-free mirror: **<https://ivbve.pages.dev/>**)
+>
+> Paste your own Cloudflare API token, press **Install**, and the wizard creates the KV
+> namespace, seeds unique secrets, deploys the hardened panel Worker and gives you the panel
+> URL + a one-time password.
 
-**Current version: 1.4.2** — see `CHANGELOG.md` for the full record and
-`PLAN.md` for the plan. Agent: Rick.
+**Current version: 1.5.9** — see [`CHANGELOG.md`](CHANGELOG.md) for the full version history,
+[`SECURITY-POSTURE.md`](SECURITY-POSTURE.md) for the hardening record, and
+[`docs/`](docs/) for setup, configuration, architecture and development guides.
 
 > 🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
 
-## The wizard
+---
 
-- **Hosted install (BPB-style):** the wizard creates the `BVE_STORE` KV
-  namespace, seeds your secrets, deploys the panel into **your**
-  account and hands you the panel link + a one-time password. Your
-  token is used only against `api.cloudflare.com` during the install
-  and is saved **only inside your own panel's storage** (its KV) in
-  your own account, so the panel can update itself later — never sent
-  anywhere else, never logged, and never stored by the wizard itself.
-  A lost password can be reset from the wizard's success screen.
-- **Worker or Pages:** install the panel as a Worker on
-  `workers.dev`, or as a Pages project on `pages.dev` — same panel,
-  same config, your choice (the wizard explains the one difference:
-  Pages has no cron, so auto-update is manual there).
-- **Live terminal console:** installation streams its real steps —
-  token check, KV, config, upload, probe — as compact terminal lines
-  while they happen, with a progress bar tied to the events. Nothing
-  is simulated.
-- **Quick token link:** a one-click, ready-made Cloudflare
-  token-template URL — permissions (`workers_scripts:edit`,
-  `workers_kv_storage:edit`, `page:edit`), `accountId=*`, name
-  `bve-wizard` pre-filled; you only narrow Account Resources to your
-  one account and click Create Token.
+## Install
 
-## The panel
+Three supported ways — all install the **same hardened panel**. Keep the wizard and every
+panel in **separate Cloudflare accounts**.
 
-- Random **secure path**, PBKDF2 password, JWT (HS256) session,
-  rate-limited login. **HTTPS is forced** (plain-HTTP requests are
-  redirected). UI in **9 languages** (en, fa, ar, ru, zh, es, tr, de,
-  fr) with correct RTL for Persian and Arabic; the choice is saved in
-  the panel config.
-- **Subscriptions, tidy and collapsible:** each variant (Plain,
-  Enhanced, ECH, Rescue) is an accordion, and a **Raw subscription**
-  card at the top gives you the one link to paste into your client.
-- **Clients tab:** recommended apps per platform, each linked to its
-  official GitHub repo or App Store listing, as applicable.
-- **Protocols:** VLESS, Trojan, Shadowsocks-AEAD (aes-128/256-gcm)
-  over WebSocket, XHTTP and gRPC. TLS port ladder
-  443/8443/2053/2083/2087/2096 (+ plain 80/8080/8880/2052/2082/2086/2095).
-- **Subscriptions generated 100% locally** (never a hosted converter):
-  share links, Xray, sing-box and Clash/Mihomo, in **Plain**,
-  **Enhanced** (double-fragment finalmask + `fp=unsafe`) and **ECH**
-  variants — ordered **fronted-443-first**, the order proven on
-  Iranian ADSL (see `docs/FIELD-TEST.md`).
-- **Config count setting:** 13 / 23 / 33 / … / 103 per subscription
-  (default **23**), filled strictly by priority — strongest first,
-  never padded.
-- **⚡ Clean-IP speed test:** one click in the panel times the clean
-  IPs from **your own browser and network**, saves your personal
-  ranking, and your subscriptions lead with your fastest IPs.
-- **Clean IPs:** ADD.txt-style list (`IP:port#remark`), multiplied
-  across configs with only the address swapped.
-- **Rescue subscription:** 1–2 maximally-compatible fronted :443
-  configs on a stable path (GuestHole pattern).
-- **Warp / Warp Pro:** one-click registration, WireGuard `.conf` +
-  Amnezia variant with editable noise (Jc/Jmin/Jmax).
-- **In-panel updates:** check/apply from the wizard host's release
-  channel; optional **weekly auto-update** (off by default, Worker
-  installs). Your update token lives only in the panel's KV — never
-  in the Worker code.
-- **Telegram bot:** connect a BotFather bot in Settings; the first
-  /start binds you as owner and the bot delivers your subscription
-  links (BPB-style).
-- **Private DoH** route, **ProxyIP + NAT64** rescue dialling, and a
-  BPB-sweep settings set (DoH upstream, ECH server name, uTLS
-  fingerprint, port toggles).
+| Path | What you need | Where to start |
+| --- | --- | --- |
+| **1. Hosted wizard** (easiest) | A Cloudflare account + an API token | Open <https://iv.ivbve.workers.dev/>, paste the token, pick **Worker** (or **Pages**), press Install. |
+| **2. Panel zip** (self-setup, no wizard) | Node.js 18+ + an API token | Download `bve-panel-1.5.9.zip` from [Releases](../../releases), unpack, run `node install.mjs --token …`. |
+| **3. Wizard zip** (self-host the wizard) | Node.js 18+ + an API token | Download `bve-wizard-1.5.9.zip` from [Releases](../../releases), unpack, run `node install.mjs --token … --name wizard`. |
 
-## Docs
+Both zips are completely offline installers (no npm install, no build step): the Worker
+bundles inside are already minified and BLA-hardened. Re-running an installer updates the
+Worker in place while keeping your settings and credentials.
 
-- [docs/INSTALL.md](docs/INSTALL.md) — install, Worker vs Pages, updates
-- [docs/FIELD-TEST.md](docs/FIELD-TEST.md) — the Iran field-test record
-- [docs/RESEARCH-ADSL.md](docs/RESEARCH-ADSL.md) — ADSL strengthening research
-- [CHANGELOG.md](CHANGELOG.md) · [PLAN.md](PLAN.md)
+**Full step-by-step walkthrough:** [`docs/SETUP.md`](docs/SETUP.md) · **All settings:**
+[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) · **Project web page:**
+[`docs/index.html`](docs/index.html) (published with GitHub Pages when available).
+
+### Cloudflare API token
+
+Create a **Custom token** at *My Profile → API Tokens → Create Token* with:
+
+- **Account → Workers Scripts → Edit**
+- **Account → Workers KV Storage → Edit** (for the panel; not needed for the wizard)
+- Account Resources: **your own account only** (or `accountId=*` if you prefer to pick later).
+
+The token is used only against `api.cloudflare.com`. For a panel install it is saved only
+inside your own account's KV config so the panel can self-update; nothing is sent anywhere
+else and the wizard never stores visitor tokens.
+
+---
+
+## What the wizard does
+
+- **One click, real steps:** checking the token → claiming/reading the `workers.dev`
+  subdomain → creating the KV namespace → seeding config → uploading the hardened Worker →
+  enabling the route → probing the panel login. Every line in the terminal is real.
+- **Opaque resources:** the Worker script name and KV title are derived from a hash of
+  your account id (12 hex chars) — no project marker in the Cloudflare dashboard.
+- **Worker or Pages:** same panel, same config. Pages has no cron trigger, so auto-update
+  is manual there; the wizard explains this.
+- **Fresh secrets per install:** secure path, route tokens, subscription token, admin
+  password, protocol keys and the JWT secret are generated on the spot.
+- **One-time password:** shown once after install and stored only as a salted SHA-256 hash.
+  Rotate it any time from the panel settings.
+- **Lost password:** the success screen can reset the password from the wizard without
+  reinstalling.
+- **Failure-safe:** a failed install never leaves a half-seeded panel silently serving;
+  probes retry with backoff, and a Worker `1101` error is healed by recreating the script once.
+
+The wizard itself never holds a panel account: deploy it in a panel-free account.
+
+---
+
+## What the panel does
+
+- **Private panel UI** behind a random secure path, password login, signed HttpOnly
+  session cookie, rate limiting, and forced HTTPS. UI in **9 languages**
+  (`en`, `fa`, `ar`, `ru`, `zh`, `es`, `tr`, `de`, `fr`) with RTL support; English is the
+  default and the switcher is a single disclosure menu.
+- **Modern dashboard** with a coral/orange-red accent (dark and light themes), hero
+  status cards, tidy accordions and a mobile-first layout.
+- **Link vault:** subscription links are **not shown on first paint** — they stay hidden
+  until you press **Reveal** (with an in-panel clean-IP browser test and Rescue/Silent
+  variants in the same place).
+- **Locally generated subscriptions** (never a third-party converter): share links plus
+  **Xray**, **sing-box** and **Clash/Mihomo** profiles. Variants: **Plain**, **Enhanced**
+  (fragment/realistic TLS fingerprint) and **ECH**, ordered **fronted-443 first**.
+- **Config count:** default **23**; allowed values **13, 23, 33, 43** (cap 43).
+  Configs are filled by priority, never padded.
+- **Short, clean remarks:** `🤿 Bve N · <clean IP | ss | transport>`; extra Rescue (🛟)
+  and Warp (🛡️) entries are **on by default**, individually toggleable, and **scale with
+  the config count** (23 → 1 each, 33 → 2, 43 → 3).
+- **Rescue subscription:** maximally compatible fronted :443 configs on a stable path;
+  also embedded in the main subscriptions (toggleable).
+- **Warp / Warp Pro:** one-click registration; the private key **never** travels through
+  Telegram — the authenticated panel serves the WireGuard `.conf` (and an Amnezia variant
+  with editable noise). Auto-provisions on first panel view (non-blocking; guarded against
+  concurrent runs). *Status: works when `api.cloudflareclient.com` is reachable from the
+  Worker; the panel reports failures honestly.*
+- **⚡ Clean-IP speed test:** runs in your own browser/network, ranks clean IPs per client
+  and leads subscriptions with your fastest addresses.
+- **Transport hardening:** per-install random route segments, salted/hashed routes,
+  capability-token-gated **404** (not 401/403) for subscription/QR/DoH links,
+  optional private DoH route, ProxyIP + NAT64 rescue dialling, configurable port ladders
+  (TLS 443/8443/2053/2083/2087/2096 + optional plain ports), TLS fronting domains,
+  ECH server name and uTLS fingerprint profiles.
+- **Internet transport hygiene:** configurable port allow-list (default already covers the
+  standard TLS/plain ladders), egress hygiene, session-size caps, per-IP limits.
+- **In-panel updates:** check/apply from the wizard's release channel; weekly auto-update
+  off by default (Worker only; no cron on Pages). The update token lives only in your KV,
+  never in the Worker code. Manifests are checked against a SHA-256 bundle hash before install.
+- **Telegram bot:** paste a BotFather token, connect the webhook, and the **first person
+  who messages the bot becomes the owner** — no pairing code to copy. The bot delivers
+  subscription links and manages settings; it never receives the Warp private key.
+
+---
+
+## Security posture (short version)
+
+- **Hardened release bundles:** the shipped panel and wizard are built with BLA at the
+  `balanced` intensity (`minDefenseScore: 90`, `weaveDecoys: true`); the wizard refuses to
+  embed a plain panel. The plain/minified source stays in the repo for review.
+- **No secrets in code:** pass path, route tokens, sub token, JWT secret, admin hash and
+  protocol credentials are generated per install with a CSPRNG and stored in KV.
+- **Password storage:** salted **SHA-256** (`sha256:` + hex(salt ‖ utf8(password))) with a
+  per-install 16-byte salt; legacy PBKDF2 hashes upgrade automatically on first login.
+- **Session security:** HS256 JWT in an HttpOnly, Secure, SameSite cookie; logout revokes
+  the session server-side via a KV denylist; stale isolates cannot overwrite a rotated secret.
+- **Anti-fingerprint responses:** no branded headers, no identifying subscription headers,
+  `noindex` responses, uniform 404s for wrong paths/tokens, constant-time token compare.
+- **Resource discipline for Cloudflare Free:** designed for 10 ms CPU/request, 1 s startup,
+  1000 KV writes/day and 100k requests/day with real measurements recorded in
+  `SECURITY-POSTURE.md`; PBKDF2 on the hot path was removed for this reason.
+- **Honest limits:** hardening raises the cost of automated source inspection and casual
+  probing; it is not invisibility. A personal panel still depends on your account hygiene
+  and token secrecy. See [`SECURITY-POSTURE.md`](SECURITY-POSTURE.md) for residuals.
+
+---
+
+## Repository layout
+
+```
+src/                 panel Worker source (entry: src/index.js)
+  sub/engine.js      subscription generator + remark/ordering rules
+  protocols/         transport handlers (WS, XHTTP, gRPC, SS)
+  ui.js               panel UI + theme tokens (coral/orange-red)
+  i18n.js             9-language strings
+wizard-hosted/       hosted wizard Worker source (entry: index.js)
+packaging/           standalone installers + READMEs packed into the release zips
+scripts/             build, wizard build, verify suites, release packer
+tests/               unit, route, UI, bot, update, integration, wizard tests
+docs/                setup, configuration, architecture, development + web page
+dist/                build output (gitignored)
+```
 
 ## Development
 
 ```sh
-npm test                  # unit + update + bot tests
-npm run test:wizard       # hosted-wizard tests (mocked CF API)
-npm run test:integration  # Miniflare integration tests
-npm run build             # bundle dist/worker.js
-npm run build:wizard      # bundle the hosted wizard Worker
+npm install
+npm test                   # unit + update + bot + routes + UI polish
+npm run test:integration   # Miniflare end-to-end (24 checks)
+npm run test:wizard        # wizard suite (41 checks)
+npm run build              # bundle the minified panel
+npm run build:wizard       # harden the panel if stale + embed + build/harden wizard
+npm run verify             # full suite: tests + routes + final + legacy + wizard + UI + deploy
+npm run pack:release       # build the three release zips into dist/release/
 ```
+
+Requirements: Node.js 18+ (dev scripts use Node 20+ features where available) and, only for
+`build:wizard`, network access to run `npx -y bla-agents@latest`. See
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the release procedure and test map.
 
 ## Scope notes (honest list)
 
-- XHTTP covers stream modes; SS covers AES-GCM methods only.
+- One of the supported protocols covers AES-GCM methods only.
 - Stealth-style obfuscated WireGuard is a recorded **v2 candidate**.
-- The wizard's install leg and the in-panel self-update are
-  mock-tested end-to-end; a live install with a real visitor token
-  on a fresh account remains the owner's first-run experience (the
-  v1.1.0 host-account install was performed with the wizard's exact
-  steps — see CHANGELOG).
+- Warp registration depends on Cloudflare's client API reachability; if unreachable the
+  panel shows a clear failure and Rescue continues to work.
+- The hosted wizard's live install path and the in-panel self-update are covered by mocked
+  end-to-end tests plus real deployments performed by the owner; a fresh-account install
+  with a visitor token is exercised on first real use.
+- `www.speedtest.net` and `www.cloudflare.com` remain as the default fronting domains by
+  design.
+- No protocol names appear in the UI, remarks, or documentation; they remain only inside
+  generated client configuration payloads where the client format requires them.
+
+## Docs
+
+- [`docs/SETUP.md`](docs/SETUP.md) — complete setup guide (hosted wizard, zips, updates, bot, backup)
+- [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) — every setting, default and allowed value
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — routes, auth model, KV schema, wizard flow
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — build, harden, test and release procedure
+- [`docs/index.html`](docs/index.html) — the project site (coral theme, tutorials, setup)
+- [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY-POSTURE.md`](SECURITY-POSTURE.md) · [`PLAN.md`](PLAN.md)
+- Historical: [`docs/INSTALL.md`](docs/INSTALL.md) · [`docs/FIELD-TEST.md`](docs/FIELD-TEST.md) ·
+  [`docs/RESEARCH-ADSL.md`](docs/RESEARCH-ADSL.md) · [`docs/SECURITY-REVIEW-2026-11-25.md`](docs/SECURITY-REVIEW-2026-11-25.md)
 
 ## Licence
 
-Personal project of the owner. Reference projects keep their own
-licences (BPB: GPL-3.0, edgetunnel: GPL-2.0); bve is a clean-room
-implementation and contains no code from them.
+Personal project of the owner. Reference projects keep their own licences (BPB: GPL-3.0,
+edgetunnel: GPL-2.0); bve is a clean-room implementation and contains no code copied from
+them. Design inspiration credits: [BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)
+and [edgetunnel](https://github.com/cmliu/edgetunnel).
 
 ---
 
 🌀 News & updates: **[@ILIVIR3](https://t.me/ILIVIR3)**
-
-### Credits
-
-bve is a clean-room build, designed with inspiration from
-[BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)
-and [edgetunnel](https://github.com/cmliu/edgetunnel) — thanks to
-their authors and communities for showing how a personal panel should
-feel. No code was copied from either project.

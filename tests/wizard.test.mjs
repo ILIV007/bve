@@ -5,11 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { verifyToken, install, resetAdminPassword, decodePanelCode, API } from '../wizard-hosted/installer.js';
+import { verifyToken, install, resetAdminPassword, decodePanelCode, API, resourceNames } from '../wizard-hosted/installer.js';
+import { defaultConfig } from '../src/config.js';
 import worker, { __resetApiRateLimits } from '../wizard-hosted/index.js';
 import { verifyPassword } from '../src/auth.js';
 
 const TOKEN = 'TESTTOKEN-123456';
+// v1.5.0: resources are named per account — tests derive the same token.
+const RN = resourceNames('acc1');
+const HOST = `${RN.script}.tester.workers.dev`;
 const PANEL_SRC = '/* panel bundle marker */ export default { fetch() {} };';
 const PANEL_CODE = gzipSync(Buffer.from(PANEL_SRC, 'utf8')).toString('base64');
 
@@ -20,7 +24,7 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
     calls.push({ url: u, method: opts.method || 'GET', auth: (opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null });
-    if (/^https:\/\/bve\.[a-z0-9-]+\.workers\.dev/.test(u)) {
+    if (u.startsWith(`https://${RN.script}.`) && u.includes('.workers.dev')) {
       // Panel self-check probe: must NEVER carry the visitor token.
       assert.equal((opts.headers && (opts.headers.authorization || opts.headers.Authorization)) || null, null);
       const n = ++store.probes;
@@ -47,9 +51,9 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
     if (path.startsWith('/accounts/acc1/storage/kv/namespaces?')) {
       const page = Number(new URL(u).searchParams.get('page') || 1);
       if (store.kvPaginate && page === 1) return ok(Array.from({ length: 100 }, (_, i) => ({ id: 'ns-x' + i, title: 'OTHER-' + i })));
-      return ok(store.config ? [{ id: 'ns1', title: 'BVE_STORE' }] : []);
+      return ok(store.config ? [{ id: 'ns1', title: RN.kvTitle }] : []);
     }
-    if (path === '/accounts/acc1/storage/kv/namespaces' && opts.method === 'POST') return ok({ id: 'ns1', title: 'BVE_STORE' });
+    if (path === '/accounts/acc1/storage/kv/namespaces' && opts.method === 'POST') return ok({ id: 'ns1', title: RN.kvTitle });
     if (path === '/accounts/acc1/storage/kv/namespaces/ns1/values/config' && (opts.method || 'GET') === 'GET') {
       if (store.configGetRaw !== undefined) return new Response(store.configGetRaw, { status: 200, headers: { 'content-type': 'application/json' } });
       if (!store.config) return new Response(JSON.stringify({ success: false, errors: [{ code: 10009, message: 'key not found' }] }), { status: 404 });
@@ -59,7 +63,7 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       store.config = JSON.parse(opts.body);
       return new Response(JSON.stringify({ success: true, result: null }), { status: 200 });
     }
-    if (path === '/accounts/acc1/workers/scripts/bve' && opts.method === 'PUT') {
+    if (path === '/accounts/acc1/workers/scripts/' + RN.script && opts.method === 'PUT') {
       store.scriptPuts++;
       if (store.deleted) store.recreated = true;
       // v1.4.2 (L6): simulate a concurrent writer (e.g. a password
@@ -69,21 +73,21 @@ function makeCfMock({ existingConfig = null, panelDownUntilRecreate = false, pan
       const meta = opts.body.get('metadata');
       store.scriptMeta = JSON.parse(await meta.text());
       store.scriptCode = await opts.body.get('worker.js').text();
-      return ok({ id: 'bve' });
+      return ok({ id: RN.script });
     }
-    if (path === '/accounts/acc1/workers/scripts/bve' && opts.method === 'DELETE') {
+    if (path === '/accounts/acc1/workers/scripts/' + RN.script && opts.method === 'DELETE') {
       store.deleted = true;
-      return ok({ id: 'bve' });
+      return ok({ id: RN.script });
     }
-    if (path === '/accounts/acc1/workers/scripts/bve/subdomain' && opts.method === 'POST') {
+    if (path === '/accounts/acc1/workers/scripts/' + RN.script + '/subdomain' && opts.method === 'POST') {
       // v1.4.1 (C1): the real API fails this call when the account has
       // no workers.dev subdomain — the old mock returned OK and hid
       // the ordering bug.
       if (store.noSubdomain && !store.subdomainCreated) return new Response(JSON.stringify({ success: false, errors: [{ code: 10007, message: 'You do not have a workers.dev subdomain' }] }), { status: 400 });
       return ok({ enabled: true });
     }
-    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules }); }
-    if (path === '/accounts/acc1/workers/scripts/bve/schedules' && (opts.method || 'GET') === 'GET') return ok({ schedules: store.schedules || [] });
+    if (path === '/accounts/acc1/workers/scripts/' + RN.script + '/schedules' && opts.method === 'PUT') { store.schedules = JSON.parse(opts.body); return ok({ schedules: store.schedules }); }
+    if (path === '/accounts/acc1/workers/scripts/' + RN.script + '/schedules' && (opts.method || 'GET') === 'GET') return ok({ schedules: store.schedules || [] });
     if (path === '/accounts/acc1/workers/subdomain' && (opts.method || 'GET') === 'GET') {
       if (store.noSubdomain && !store.subdomainCreated) return new Response(JSON.stringify({ success: false, errors: [{ code: 10007, message: 'You do not have a workers.dev subdomain' }] }), { status: 400 });
       return ok({ subdomain: store.subdomainCreated || 'tester' });
@@ -151,10 +155,10 @@ test('wizard: fresh install seeds config, uploads bound Worker, returns one-time
   assert.ok(r.adminPassword && r.adminPassword.length >= 10);
   const cfg = mock.store.config;
   assert.ok(cfg && cfg.securePath && cfg.jwtSecret && cfg.uuid);
-  assert.equal(r.panelUrl, `https://bve.tester.workers.dev/${cfg.securePath}/`);
+  assert.equal(r.panelUrl, `https://${HOST}/${cfg.securePath}/`);
   assert.ok(await verifyPassword(r.adminPassword, cfg.adminPassSalt, cfg.adminPassHash));
   assert.equal(mock.store.scriptMeta.bindings[0].namespace_id, 'ns1');
-  assert.equal(mock.store.scriptMeta.bindings[0].name, 'BVE_STORE');
+  assert.equal(mock.store.scriptMeta.bindings[0].name, RN.kvBinding);
   assert.ok(mock.store.scriptCode.includes('panel bundle marker'));
   assert.ok(!JSON.stringify(r).includes(TOKEN), 'token must never be echoed in the result');
 });
@@ -168,7 +172,7 @@ test('wizard: update install keeps existing config and credentials', async () =>
   assert.equal(mock.store.config.securePath, 'keepme1234567890');
   assert.equal(mock.store.config.installCompleted, true);
   assert.equal(mock.store.config.updateToken, TOKEN, 'update token refreshed on re-install (B6)');
-  assert.equal(r.panelUrl, 'https://bve.tester.workers.dev/keepme1234567890/');
+  assert.equal(r.panelUrl, `https://${HOST}/keepme1234567890/`);
 });
 
 test('wizard: install self-heals a 1101 first upload via delete + re-upload', async () => {
@@ -185,7 +189,7 @@ test('wizard worker: GET / serves the v1.4 page (token link, terminal, targets, 
   const res = await worker.fetch(new Request('https://bve-wizard.example/'));
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.ok(body.includes('bve'));
+  assert.ok(body.length > 5000, 'wizard page renders');
   // v1.4.1 (B6): the old "never stored" wording is gone — the precise
   // statement is that the wizard HOST stores nothing; the token IS
   // saved in the visitor's own panel KV.
@@ -235,19 +239,19 @@ test('wizard worker: POST /api/verify + /api/install stream the full flow as NDJ
     const result = events.find((e) => e.type === 'result');
     assert.ok(result && result.ok, 'result event streamed');
     assert.equal(result.target, 'worker');
-    assert.ok(result.panelUrl.startsWith('https://bve.tester.workers.dev/'));
+    assert.ok(result.panelUrl.startsWith(`https://${HOST}/`));
     assert.ok(result.adminPassword);
     assert.ok(events.filter((e) => e.type === 'log').length >= 6, 'terminal lines streamed from real installer logs');
-    assert.ok(events.some((e) => e.type === 'log' && /Auto-update schedule set/.test(e.msg)), 'cron step narrated');
+    assert.ok(events.some((e) => e.type === 'log' && /Auto-update is off, so no schedule was installed/.test(e.msg)), 'the skipped cron step is narrated, not silent');
     assert.ok(!JSON.stringify(events).includes(TOKEN), 'token never echoed in the stream');
-    assert.deepEqual(mock.store.schedules, [{ cron: '17 4 * * 1' }], 'schedules PUT body is a bare array (B1)');
-    assert.deepEqual(mock.store.config.deploy, { target: 'worker', accountId: 'acc1' });
+    assert.equal(mock.store.schedules, null, 'v1.5.2: no cron is planted while auto-update is off');
+    assert.deepEqual(mock.store.config.deploy, { target: 'worker', accountId: 'acc1', script: RN.script, kvBinding: RN.kvBinding });
     assert.equal(mock.store.config.updateToken, TOKEN, 'visitor token saved into the panel KV (B6)');
     assert.equal(mock.store.config.installCompleted, true, 'install marked complete at the end (B3)');
   });
   for (const c of mock.calls) {
     if (c.auth) assert.ok(c.url.startsWith(API), 'token must only ever go to api.cloudflare.com');
-    else assert.ok(c.url.startsWith(API) || c.url.startsWith('https://bve.tester.workers.dev'), 'unexpected unauthenticated call: ' + c.url);
+    else assert.ok(c.url.startsWith(API) || c.url.startsWith(`https://${HOST}`), 'unexpected unauthenticated call: ' + c.url);
   }
 });
 
@@ -256,13 +260,13 @@ test('wizard: pages install creates the project with the KV binding and deploys 
   const logs = [];
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', target: 'pages' }, PANEL_CODE, (m) => logs.push(m)));
   assert.equal(r.target, 'pages');
-  assert.equal(r.project, 'bve');
-  assert.equal(r.panelUrl, `https://bve.pages.dev/${mock.store.config.securePath}/`);
+  assert.equal(r.project, RN.project);
+  assert.equal(r.panelUrl, `https://${RN.project}.pages.dev/${mock.store.config.securePath}/`);
   assert.ok(logs.some((l) => /Pages project/.test(l)), 'pages steps narrated to the terminal');
-  assert.equal(mock.store.pagesProject.deployment_configs.production.kv_namespaces.BVE_STORE.namespace_id, 'ns1');
+  assert.equal(mock.store.pagesProject.deployment_configs.production.kv_namespaces[RN.kvBinding].namespace_id, 'ns1');
   assert.equal(mock.store.pagesDeployment.manifest, '{}');
   assert.ok(mock.store.pagesDeployment.code.includes('panel bundle marker'));
-  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: 'bve' });
+  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: RN.project, kvBinding: RN.kvBinding });
   assert.equal(mock.store.scriptCode, null, 'no Worker script uploaded in pages mode');
   assert.ok(r.adminPassword && await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
 });
@@ -276,7 +280,7 @@ test('wizard: pages update mode reuses the project and re-attaches the binding',
   assert.equal(r2.updated, true);
   assert.equal(mock.store.pagesCreates, createsAfterFirst, 'no second project created');
   assert.ok(mock.store.pagesPatch, 'binding config refreshed via PATCH');
-  assert.equal(mock.store.pagesPatch.deployment_configs.production.kv_namespaces.BVE_STORE.namespace_id, 'ns1');
+  assert.equal(mock.store.pagesPatch.deployment_configs.production.kv_namespaces[RN.kvBinding].namespace_id, 'ns1');
 });
 
 test('wizard worker: releases endpoints serve the manifest and the real bundle', async () => {
@@ -294,7 +298,7 @@ test('wizard worker: releases endpoints serve the manifest and the real bundle',
   const b = await worker.fetch(new Request('https://bve-wizard.example/releases/panel.b64'));
   assert.equal(b.status, 200);
   const code = await decodePanelCode((await b.text()).trim());
-  assert.ok(code.length > 10000 && code.includes('bve'), 'served bundle decodes to the panel');
+  assert.ok(code.length > 10000, 'served bundle decodes to the panel');
   assert.equal(manifest.bundleSha256, createHash('sha256').update(code, 'utf8').digest('hex'), 'manifest hash matches the served bundle');
 });
 
@@ -327,7 +331,7 @@ test('wizard: fresh account without a workers.dev subdomain gets one claimed (B2
   const logs = [];
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', accountName: 'Test Account' }, PANEL_CODE, (m) => logs.push(m)));
   assert.ok(mock.store.subdomainCreated, 'installer claimed a subdomain via PUT');
-  assert.equal(r.panelUrl, `https://bve.${mock.store.subdomainCreated}.workers.dev/${mock.store.config.securePath}/`);
+  assert.equal(r.panelUrl, `https://${RN.script}.${mock.store.subdomainCreated}.workers.dev/${mock.store.config.securePath}/`);
   assert.equal(mock.store.config.installCompleted, true);
   assert.ok(logs.some((l) => /subdomain claimed/.test(l)));
 });
@@ -397,20 +401,23 @@ test('wizard: fresh account — subdomain is claimed BEFORE any route-enable cal
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { adminUser: 'admin', accountName: 'Test Account' }, PANEL_CODE, () => {}));
   assert.ok(mock.store.subdomainCreated, 'subdomain claimed');
   const claimIdx = mock.calls.findIndex((c) => c.url.includes('/workers/subdomain') && c.method === 'PUT');
-  const enableIdx = mock.calls.findIndex((c) => c.url.includes('/workers/scripts/bve/subdomain') && c.method === 'POST');
+  const enableIdx = mock.calls.findIndex((c) => c.url.includes(`/workers/scripts/${RN.script}/subdomain`) && c.method === 'POST');
   assert.ok(claimIdx >= 0 && enableIdx >= 0, 'both the claim and the enable call happened');
   assert.ok(claimIdx < enableIdx, 'subdomain claimed before the enable POST (old order died here on fresh accounts)');
   assert.equal(r.probeStatus, 200);
 });
 
-test('wizard: self-heal keeps the weekly auto-update cron (C2)', async () => {
-  const mock = makeCfMock({ panelDownUntilRecreate: true });
+test('wizard: self-heal keeps the weekly auto-update cron when auto-update is on (C2)', async () => {
+  // v1.5.2: the cron is only installed for a config that has autoUpdate on, so
+  // this heal test seeds one. A default install plants no schedule at all.
+  const seed = { ...defaultConfig(), securePath: 'healpath1', autoUpdate: true, installCompleted: true };
+  const mock = makeCfMock({ panelDownUntilRecreate: true, existingConfig: seed });
   const r = await withMock(mock, () => install(TOKEN, 'acc1', {}, PANEL_CODE, () => {}));
   assert.equal(mock.store.deleted, true, 'heal happened');
   assert.equal(r.probeStatus, 200);
-  assert.deepEqual(mock.store.schedules, [{ cron: '17 4 * * 1' }], 'schedules present after the heal');
-  const scriptPuts = mock.calls.map((c, i) => ({ ...c, i })).filter((c) => c.url.endsWith('/workers/scripts/bve') && c.method === 'PUT');
-  const schedPut = mock.calls.findIndex((c) => c.url.includes('/scripts/bve/schedules') && c.method === 'PUT');
+  assert.deepEqual(mock.store.schedules, [{ cron: '17 4 * * 1' }], 'schedules present after the heal (auto-update was on)');
+  const scriptPuts = mock.calls.map((c, i) => ({ ...c, i })).filter((c) => c.url.endsWith(`/workers/scripts/${RN.script}`) && c.method === 'PUT');
+  const schedPut = mock.calls.findIndex((c) => c.url.includes(`/scripts/${RN.script}/schedules`) && c.method === 'PUT');
   assert.ok(schedPut > scriptPuts[scriptPuts.length - 1].i, 'schedules applied after the recreate upload');
 });
 
@@ -437,9 +444,9 @@ test('wizard: pages fallback name is persisted on a completed update install (M2
   const mock = makeCfMock({ existingConfig: existing, pagesCreateTaken: true });
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
   assert.equal(r.updated, true);
-  assert.ok(r.project && r.project.startsWith('bve-'), 'fell back to a suffixed project name, got: ' + r.project);
+  assert.ok(r.project && r.project.startsWith(RN.project + '-'), 'fell back to a suffixed project name, got: ' + r.project);
   assert.equal(mock.store.config.deploy.project, r.project, 'recorded deploy target matches the real project');
-  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: r.project });
+  assert.deepEqual(mock.store.config.deploy, { target: 'pages', accountId: 'acc1', project: r.project, kvBinding: RN.kvBinding });
   assert.equal(mock.store.config.installCompleted, true);
 });
 
@@ -470,13 +477,13 @@ test('wizard: KV namespace past the first 100 is found, not duplicated (ensureKv
   assert.equal(r.probeStatus, 200);
   assert.ok(mock.calls.some((c) => c.url.includes('storage/kv/namespaces?per_page=100&page=2')), 'second page was read');
   assert.equal(mock.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/storage/kv/namespaces')).length, 0, 'no duplicate namespace created');
-  assert.equal(mock.store.scriptMeta.bindings[0].namespace_id, 'ns1', 'used the existing BVE_STORE');
+  assert.equal(mock.store.scriptMeta.bindings[0].namespace_id, 'ns1', 'used the existing KV namespace');
 });
 
 test('wizard: pages deploy tolerates a bare subdomain value (no dot)', async () => {
   const mock = makeCfMock({ pagesBareSubdomain: true });
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
-  assert.equal(r.panelUrl, `https://bve.pages.dev/${mock.store.config.securePath}/`);
+  assert.equal(r.panelUrl, `https://${RN.project}.pages.dev/${mock.store.config.securePath}/`);
 });
 
 test('wizard: pages create failure that is not a name collision is surfaced, not retried', async () => {
@@ -581,7 +588,7 @@ test('wizard worker: /api/install is rate-limited per IP (L5)', async () => {
       method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
       body: JSON.stringify({ token: TOKEN, accountId: 'acc1', adminUser: 'admin', adminPassword: '' }),
     }));
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const res = await call();
       assert.match(res.headers.get('content-type'), /ndjson/, 'install #' + (i + 1) + ' allowed');
       const events = await readNdjson(res);
@@ -657,7 +664,7 @@ test('wizard: final config PUT merges — a concurrent writer’s fields survive
   const existing = { securePath: 'keepme1234567890', jwtSecret: 'orig-secret', adminUser: 'admin', adminPassSalt: 'aa', adminPassHash: 'bb', uuid: 'u', installCompleted: true, ownerNote: 'keepme' };
   const mock = makeCfMock({ existingConfig: existing, pagesCreateTaken: true, tamperConfigOnScriptPut: { jwtSecret: 'reset-secret', adminPassSalt: 'cc', adminPassHash: 'dd' } });
   const r = await withMock(mock, () => install(TOKEN, 'acc1', { target: 'pages' }, PANEL_CODE, () => {}));
-  assert.ok(r.project && r.project.startsWith('bve-'), 'fell back to a suffixed project name');
+  assert.ok(r.project && r.project.startsWith(RN.project + '-'), 'fell back to a suffixed project name');
   assert.equal(mock.store.config.jwtSecret, 'reset-secret', 'concurrent reset secret preserved');
   assert.equal(mock.store.config.adminPassHash, 'dd', 'concurrent reset password preserved');
   assert.equal(mock.store.config.deploy.project, r.project, 'recorded deploy target still updated');
@@ -675,4 +682,42 @@ test('wizard: final config PUT keeps the install’s own regenerated password ov
   assert.ok(r.adminPassword && r.adminPassword.length >= 10);
   assert.ok(await verifyPassword(r.adminPassword, mock.store.config.adminPassSalt, mock.store.config.adminPassHash));
   assert.notEqual(mock.store.config.jwtSecret, 'reset-secret', 'install-owned secret wins on a password-regenerating install');
+});
+
+// ---- v1.5.2 (debug P0): install names are per-install, deploy records the binding ----
+test('v1.5.2 P0: the install path never touches the shared resource-name globals', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../wizard-hosted/installer.js', import.meta.url), 'utf8');
+  // the mutating helper must not be called from the install flow, and the
+  // deploy object must carry kvBinding for the in-panel updater
+  // the mutating helper stays exported for tests, but no install may use it
+  assert.ok(!/= applyResourceNames\(accountId\);/.test(src), 'applyResourceNames must not run inside an install');
+  assert.ok(/kvBinding: names\.kvBinding/.test(src), 'deploy must record kvBinding (the updater rewrites BVE_STORE with it)');
+  assert.ok(/const names = resourceNames\(accountId\);/.test(src), 'installInner derives its names locally');
+  // and the updater really refuses to upload an unrewritten bundle
+  const upd = readFileSync(new URL('../src/update.js', import.meta.url), 'utf8');
+  // the rewrite is identifier-guarded, so a hostile or malformed binding
+  // stored in KV can never inject arbitrary JS into the replacement
+  assert.ok(/\^\[A-Za-z_\]\[A-Za-z0-9_\]\*\$/.test(upd), 'updater only substitutes an identifier-safe binding');
+});
+
+test('v1.5.2 P0: resourceNames are distinct and stable per account', async () => {
+  const a = resourceNames('acct-A'), b = resourceNames('acct-B'), a2 = resourceNames('acct-A');
+  assert.deepEqual(a, a2, 'deterministic per account');
+  assert.notEqual(a.script, b.script);
+  assert.notEqual(a.kvBinding, b.kvBinding);
+  assert.notEqual(a.kvTitle, b.kvTitle);
+  assert.notEqual(a.project, b.project);
+  assert.ok(!/bve/i.test(JSON.stringify(a)), 'no project marker in any derived name');
+});
+
+test('v1.5.4 (audit P3-4): a JSON null body is a 400, never an uncaught 500', async () => {
+  for (const body of ['null', '[]', '123', '"x"', 'true']) {
+    const res = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body,
+    }));
+    assert.ok([400, 429].includes(res.status), `${body} must be a client error, got ${res.status}`);
+    const doc = await res.json();
+    assert.equal(doc.ok, false, `${body} carries a structured error`);
+  }
 });
