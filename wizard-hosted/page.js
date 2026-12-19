@@ -74,7 +74,7 @@ a:hover{text-decoration:underline}
 /* header */
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--oc-text);text-decoration:none;font-weight:750;font-size:20px;letter-spacing:-.02em}
-.brand .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--oc-accent),var(--oc-secondary));color:var(--oc-accent-ink);font-size:18px;box-shadow:0 0 0 1px rgba(255,255,255,.08) inset}
+.brand .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:none;border:none;color:var(--oc-accent);font-size:20px;box-shadow:none}
 .brand .name .ver{font-size:12px;font-weight:550;color:var(--oc-accent);margin-left:6px;font-family:var(--font-mono)}
 .theme-toggle{width:36px;height:36px;min-height:0;padding:0;background:var(--oc-bg-surface);border:1px solid var(--oc-border);color:var(--oc-text-2);border-radius:10px;cursor:pointer;font-size:15px;line-height:1}
 .theme-toggle:hover{border-color:var(--oc-border-hover);background:var(--oc-bg-elevated)}
