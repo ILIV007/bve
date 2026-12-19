@@ -193,9 +193,6 @@ button.secondary:hover{border-color:var(--oc-accent);color:var(--oc-accent)}
 <li data-step="2"><span class="n">2</span><span>Account</span></li>
 <li data-step="3"><span class="n">3</span><span>Install</span></li>
 </ol>
-<div class="progress"><i id="progBar"></i></div>
-
-<p class="privacy warnhost" id="hostNote" hidden></p>
 
 <div class="card">
 <div class="linkrow">
@@ -231,7 +228,7 @@ button.secondary:hover{border-color:var(--oc-accent);color:var(--oc-accent)}
 </div>
 
 <div class="term" id="term" hidden>
-<div class="termbar"><span class="tdots"><i></i><i></i><i></i></span><span class="termtitle">install log (live)</span><span class="prog"><i id="progBarT"></i></span></div>
+<div class="termbar"><span class="tdots"><i></i><i></i><i></i></span><span class="termtitle">install log (live)</span></div>
 <div class="termbody" id="termBody"></div>
 </div>
 
@@ -245,24 +242,7 @@ const $ = (id) => document.getElementById(id);
 let verified = false;
 let cursorEl = null;
 let lastTm = null;
-let progress = 0;
-const PHASE_PROGRESS = [
-  [/verifying token/i, 5],
-  [/ensuring kv/i, 15],
-  [/reading existing config/i, 25],
-  [/fresh install|existing install found|never finished/i, 30],
-  [/subdomain/i, 40],
-  [/uploading worker|uploading pages/i, 55],
-  [/enabling workers\.dev|panel address/i, 65],
-  [/auto-update schedule/i, 75],
-  [/probe|waiting for pages|recreating/i, 85],
-  [/done\./i, 90],
-];
-function advanceProgress(msg) {
-  for (const [re, pct] of PHASE_PROGRESS) if (re.test(msg)) { progress = Math.max(progress, pct); return; }
-  progress = Math.min(90, progress + 2);
-}
-function setProgress(done) { const bar = $('progBar'); const barT = $('progBarT'); const v = done ? 100 : Math.min(90, progress); if (bar) bar.style.width = v + '%'; if (barT) barT.style.width = v + '%'; }
+/* progress bar removed */
 function stamp() { return new Date().toLocaleTimeString('en-GB'); }
 function showTerm() { $('term').hidden = false; }
 function tline(text, cls) {
@@ -301,18 +281,6 @@ function copyBtn(text) {
   return b;
 }
 (function buildTokenLink() {
-  try {
-    const hn = location.hostname;
-    const shared = /\.(workers|pages)\.dev$/i.test(hn);
-    const el = document.getElementById('hostNote');
-    if (el) {
-      el.textContent = shared
-        ? 'Served from ' + hn + ' — a shared name. A custom domain keeps the wizard out of the common pool.'
-        : 'Served from ' + hn + ' — your own domain.';
-      if (shared) el.classList.add('warnhost');
-      el.hidden = false;
-    }
-  } catch (_) {}
   const permissions = [
     { key: 'workers_scripts', type: 'edit' },
     { key: 'workers_kv_storage', type: 'edit' },
@@ -382,7 +350,6 @@ function showResult(r, secs) {
   const box = document.createElement('div');
   box.className = 'result';
   if (r.probeStatus !== undefined && r.probeStatus !== 200 && r.probeStatus !== 302) {
-    setProgress(true);
     tline('⚠ panel uploaded but not answering (HTTP ' + r.probeStatus + ')', 'warn');
     const h = document.createElement('h3'); h.textContent = '⚠ Installed, but the panel is not answering';
     box.appendChild(h);
@@ -400,7 +367,6 @@ function showResult(r, secs) {
   }
   tline('✓ panel is live (' + secs + 's)', 'ok');
   tline('  ' + r.panelUrl, 'ok');
-  setProgress(true);
   const h = document.createElement('h3'); h.textContent = r.updated ? '✓ Updated — your panel is live' : '✓ Installed — your panel is live';
   box.appendChild(h);
   const row = document.createElement('div'); row.className = 'urlrow';
@@ -481,9 +447,9 @@ $('installBtn').onclick = async () => {
     let buf = '';
     let done = false;
     const handle = (ev) => {
-      if (ev.type === 'log') { busy(false); advanceProgress(ev.msg); setProgress(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
+      if (ev.type === 'log') { busy(false); tline('▸ ' + ev.msg, /probe failed|not answering|unavailable/i.test(ev.msg) ? 'warn' : ''); busy(true); }
       else if (ev.type === 'result') { busy(false); showResult(ev, ((Date.now() - started) / 1000).toFixed(1)); done = true; }
-      else if (ev.type === 'error') { busy(false); setProgress(true); tline('✗ ' + ev.error, 'bad'); done = true; }
+      else if (ev.type === 'error') { busy(false); tline('✗ ' + ev.error, 'bad'); done = true; }
     };
     for (;;) {
       const chunk = await reader.read();
