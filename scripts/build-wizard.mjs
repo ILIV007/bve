@@ -120,7 +120,9 @@ const wiz = await build({
 });
 const wizCode = wiz.outputFiles[0].text;
 writeFileSync(root + 'dist/wizard-deploy/wizard.js', wizCode);
+const pkg = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 writeFileSync(root + 'dist/wizard-deploy/deploy-metadata.json', JSON.stringify({
+  version: pkg.version,
   main_module: 'wizard.js',
   compatibility_date: '2024-11-01',
   compatibility_flags: ['nodejs_compat'],

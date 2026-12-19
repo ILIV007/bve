@@ -10,3 +10,4 @@ bla-harden-summary.json
 integrity-coverage.json
 dist/**/*.shielded.js
 dist/**/*.shielded.js.bla-manifest.json
+.wrangler/

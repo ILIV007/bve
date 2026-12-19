@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const API = 'https://api.cloudflare.com/client/v4';
-const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, 'deploy-metadata.json'), 'utf8')).version;
+const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, 'deploy-metadata.json'), 'utf8')).version || 'dev';
 const COMPAT_DATE = '2024-11-01';
 const COMPAT_FLAGS = ['nodejs_compat'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
