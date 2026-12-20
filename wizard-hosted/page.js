@@ -35,20 +35,21 @@ const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L2
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg>';
 const MARK = '<span aria-hidden="true">🤿</span>';
+const FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' text-anchor='middle' dominant-baseline='central'%3E%F0%9F%A4%BF%3C/text%3E%3C/svg%3E";
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b0b0d">
 <title>install wizard</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22><text y=%22.9em%22 font-size=%2232%22>%F0%9F%A4%BF</text></svg>">
+<link rel="icon" href="${FAVICON}">
 <meta name="description" content="Install a panel into your own Cloudflare account.">
 <script>(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('w-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})()</script>
 <style>
 :root,html[data-theme="dark"]{color-scheme:dark;
  --bg:#0b0b0d;--surface:#141418;--surface-2:#1a1a20;--field:#0f0f13;
  --ink:#ededf0;--ink-2:#a6a6b2;--ink-3:#77778a;
- --accent:#f5654a;--accent-2:#f6a94a;--accent-ink:#12060a;
+ --accent:#ff6b4a;--accent-2:#ffa726;--accent-ink:#12060a;
  --ok:#4fc8ae;--warn:#e8b23f;--bad:#f0654d;
- --line:#26262f;--line-2:#3a3a46;--ring:#f5654a80;--glow:rgba(245,101,74,.14);
- --glow-1:rgba(245,101,74,.24);--glow-2:rgba(246,169,74,.14);--glow-3:rgba(79,200,174,.10);
+ --line:#26262f;--line-2:#3a3a46;--ring:#ff6b4a80;--glow:rgba(255,107,74,.14);
+ --glow-1:rgba(255,107,74,.24);--glow-2:rgba(255,167,38,.14);--glow-3:rgba(79,200,174,.10);
  --grid-op:.5;--ring-op:.10;
  --dot:rgba(237,237,240,.14);--dot-acc:rgba(245,101,74,.42);
  --r:12px;--r-sm:9px;
@@ -59,10 +60,10 @@ export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 html[data-theme="light"]{color-scheme:light;
  --bg:#f7f5f2;--surface:#ffffff;--surface-2:#f2eee9;--field:#fffdfb;
  --ink:#17171b;--ink-2:#4d4741;--ink-3:#7a736c;
- --accent:#b23a28;--accent-2:#a35708;--accent-ink:#fff;
+ --accent:#ff5722;--accent-2:#fb8c00;--accent-ink:#fff;
  --ok:#0c6255;--warn:#8a5a00;--bad:#a72c12;
- --line:#e2dad2;--line-2:#cdc3b8;--ring:#b23a2859;--glow:rgba(178,58,40,.10);
- --glow-1:rgba(178,58,40,.17);--glow-2:rgba(163,87,8,.13);--glow-3:rgba(12,98,85,.09);
+ --line:#e2dad2;--line-2:#cdc3b8;--ring:#ff572259;--glow:rgba(255,87,34,.10);
+ --glow-1:rgba(255,87,34,.17);--glow-2:rgba(251,140,0,.13);--glow-3:rgba(12,98,85,.09);
  --grid-op:.62;--ring-op:.08;
  --dot:rgba(23,23,27,.16);--dot-acc:rgba(178,58,40,.38);
  --sh:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -34px rgba(30,18,10,.45);
