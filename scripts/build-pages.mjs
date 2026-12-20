@@ -30,7 +30,7 @@ const HEAD = (title, desc) => `<!doctype html>
 
 const NAV = (active) => `
 <header class="top"><div class="top-in">
-<a class="brand" href="index.html"><span class="mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>bve <span class="tag-v">v${V}</span></a>
+<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v${V}</span></a>
 <nav class="nav" aria-label="Pages">
 <a${active === 'index' ? ' class="on" aria-current="page"' : ''} href="index.html">Overview</a>
 <a${active === 'setup' ? ' class="on" aria-current="page"' : ''} href="setup.html">Setup</a>
