@@ -62,7 +62,8 @@ const cookie = (good.headers.get('set-cookie') || '').split(';')[0];
 const panel = await get(`/${sp}/`, { cookie });
 check('GET panel authed', panel.status, 200);
 const panelHtml = await panel.text();
-const chrome = (panelHtml.match(/bve|🪼|vless|shadowsocks|xhttp|grpc/gi) || []);
+const scrubbed = panelHtml.replace(/https:\/\/iliv007\.github\.io\/bve\//g, '');
+const chrome = (scrubbed.match(/bve|🪼|vless|shadowsocks|xhttp|grpc/gi) || []);
 check('panel chrome protocol-free', chrome.length, 0);
 // v1.5.3: the mark appears in the header AND the footer colophon (and nowhere else).
 check('panel has logo', (panelHtml.match(/🤿/g) || []).length, 2);

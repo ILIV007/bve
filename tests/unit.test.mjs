@@ -464,7 +464,7 @@ import { panelPage, loginPage } from '../src/ui.js';
 test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
   assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
   const keys = Object.keys(STRINGS.en);
-  assert.equal(keys.length, 199, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code + 4 v1.5.2 link vault + 5 v1.5.3 scan/hint + 1 v1.5.4 egress)');
+  assert.equal(keys.length, 201, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code + 4 v1.5.2 link vault + 5 v1.5.3 scan/hint + 1 v1.5.4 egress + 2 v1.5.9 docs-link)');
   for (const l of LANGS) {
     for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
     assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');

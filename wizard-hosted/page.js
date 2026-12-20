@@ -48,7 +48,8 @@ export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
  --ok:#4fc8ae;--warn:#e8b23f;--bad:#f0654d;
  --line:#26262f;--line-2:#3a3a46;--ring:#f5654a80;--glow:rgba(245,101,74,.14);
  --glow-1:rgba(245,101,74,.24);--glow-2:rgba(246,169,74,.14);--glow-3:rgba(79,200,174,.10);
- --grid-op:.5;--ring-op:.13;
+ --grid-op:.5;--ring-op:.10;
+ --dot:rgba(237,237,240,.14);--dot-acc:rgba(245,101,74,.42);
  --r:12px;--r-sm:9px;
  --sh:0 1px 0 rgba(255,255,255,.04) inset,0 20px 50px -34px rgba(0,0,0,.9);
  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -61,7 +62,8 @@ html[data-theme="light"]{color-scheme:light;
  --ok:#0c6255;--warn:#8a5a00;--bad:#a72c12;
  --line:#e2dad2;--line-2:#cdc3b8;--ring:#b23a2859;--glow:rgba(178,58,40,.10);
  --glow-1:rgba(178,58,40,.17);--glow-2:rgba(163,87,8,.13);--glow-3:rgba(12,98,85,.09);
- --grid-op:.62;--ring-op:.11;
+ --grid-op:.62;--ring-op:.08;
+ --dot:rgba(23,23,27,.16);--dot-acc:rgba(178,58,40,.38);
  --sh:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -34px rgba(30,18,10,.45);
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -85,7 +87,10 @@ p{margin:0}
 .bg .g1{top:-46vmax;left:50%;width:124vmax;height:104vmax;transform:translate3d(-50%,0,0);background:radial-gradient(closest-side,var(--glow-1),transparent 72%);animation:bgDrift1 28s ease-in-out infinite alternate;will-change:transform}
 .bg .g2{top:-22vmax;right:-38vmax;width:86vmax;height:86vmax;background:radial-gradient(closest-side,var(--glow-2),transparent 72%);animation:bgDrift2 36s ease-in-out infinite alternate;will-change:transform}
 .bg .g3{bottom:-46vmax;left:-34vmax;width:80vmax;height:80vmax;background:radial-gradient(closest-side,var(--glow-3),transparent 72%);animation:bgDrift3 44s ease-in-out infinite alternate;will-change:transform}
-.bg .grid{inset:-1px;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:58px 58px;opacity:var(--grid-op);-webkit-mask-image:radial-gradient(ellipse 82% 62% at 50% 24%,#000 6%,transparent 74%);mask-image:radial-gradient(ellipse 82% 62% at 50% 24%,#000 6%,transparent 74%)}
+.bg .dots{inset:-30px;background-image:radial-gradient(circle,var(--dot) 1.1px,transparent 1.6px);background-size:26px 26px;opacity:1;-webkit-mask-image:radial-gradient(ellipse 82% 64% at 50% 18%,#000 4%,transparent 78%);mask-image:radial-gradient(ellipse 82% 64% at 50% 18%,#000 4%,transparent 78%);animation:bgDots 42s linear infinite;will-change:transform}
+.bg .dots2{inset:-110px;background-image:radial-gradient(circle,var(--dot-acc) 1.7px,transparent 2.3px);background-size:104px 104px;background-position:11px 17px;opacity:.85;-webkit-mask-image:radial-gradient(ellipse 66% 50% at 50% 12%,#000 0%,transparent 66%);mask-image:radial-gradient(ellipse 66% 50% at 50% 12%,#000 0%,transparent 66%);animation:bgDotsAcc 78s linear infinite;will-change:transform}
+@keyframes bgDots{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-26px,0)}}
+@keyframes bgDotsAcc{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-104px,0)}}
 .bg .rings{left:50%;top:-44vmax;width:140vmax;height:140vmax;transform:translateX(-50%);color:var(--accent);opacity:var(--ring-op);animation:bgSpin 140s linear infinite;will-change:transform}
 .bg .rings svg{stroke-width:1}
 .bg .vig{inset:0;background:linear-gradient(to bottom,transparent 44%,var(--bg) 96%)}
@@ -93,7 +98,7 @@ p{margin:0}
 @keyframes bgDrift2{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-7vmax,5vmax,0) scale(1.1)}}
 @keyframes bgDrift3{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vmax,-4vmax,0) scale(1.08)}}
 @keyframes bgSpin{from{transform:translateX(-50%) rotate(0deg)}to{transform:translateX(-50%) rotate(360deg)}}
-@media(max-width:720px){.bg .rings{animation:none}.bg .g1{animation:none}}
+@media(max-width:720px){.bg .rings{animation:none}.bg .g1,.bg .dots2{animation:none}}
 @media(prefers-reduced-motion:reduce){.bg .g,.bg .rings{animation:none!important}}
 
 /* header */
@@ -209,7 +214,7 @@ html[data-theme="light"] .term{background:#14141a}
  .grid2{grid-template-columns:1fr}
  .card{padding:17px}
 }
-</style></head><body><div class="bg" aria-hidden="true"><i class="g g1"></i><i class="g g2"></i><i class="g g3"></i><i class="grid"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
+</style></head><body><div class="bg" aria-hidden="true"><i class="g g1"></i><i class="g g2"></i><i class="g g3"></i><i class="dots"></i><i class="dots2"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
 <header>
 <span class="mark">${MARK}</span>
 <span class="name">install wizard <span class="ver">v${VERSION}</span></span>
@@ -272,7 +277,7 @@ html[data-theme="light"] .term{background:#14141a}
 <div id="result" aria-live="polite"></div>
 </div>
 
-<p class="foot">Personal panel · The wizard itself stores nothing — no tokens, no accounts, no logs. Your token is saved only in your own panel's storage, in your own account.<br><a class="footlink" href="/docs" target="_blank" rel="noopener noreferrer">Guides, FAQ &amp; docs${ARROW}</a></p>
+<p class="foot">Personal panel · The wizard itself stores nothing — no tokens, no accounts, no logs. Your token is saved only in your own panel's storage, in your own account.<br>The only thing this page keeps in your browser is your theme choice.<br><a class="footlink" href="/docs" target="_blank" rel="noopener noreferrer">Guides, FAQ &amp; docs${ARROW}</a></p>
 </div><script>
 (function(){var r=document.documentElement;var b=document.querySelector('[data-theme-toggle]');if(!b)return;
 b.addEventListener('click',function(){var t=r.dataset.theme==='light'?'dark':'light';r.dataset.theme=t;r.style.colorScheme=t;try{localStorage.setItem('w-theme',t)}catch(e){}});})();

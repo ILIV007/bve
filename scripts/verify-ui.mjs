@@ -86,7 +86,8 @@ for (const lang of LANGS) {
   const rtlOk = ['fa', 'ar'].includes(lang) ? /dir="rtl"/.test(html) && new RegExp(`lang="${lang}"`).test(html)
                                             : /dir="ltr"/.test(html) && new RegExp(`lang="${lang}"`).test(html);
   check(`${lang}: lang/dir correct`, rtlOk);
-  check(`${lang}: brand-free chrome`, !/bve|🪼|vless|shadowsocks|xhttp|grpc/i.test(html));
+  const scrubbed = html.replace(/https:\/\/iliv007\.github\.io\/bve\//g, '');
+  check(`${lang}: brand-free chrome`, !/bve|🪼|vless|shadowsocks|xhttp|grpc/i.test(scrubbed));
   check(`${lang}: has the mark`, html.includes('🤿'));
   // controls without any accessible name
   const controls = [...html.matchAll(/<(input|select|textarea|button)\b([^>]*)>/g)];

@@ -37,6 +37,7 @@ const NAV = (active) => `
 <a${active === 'config' ? ' class="on" aria-current="page"' : ''} href="config.html">Config</a>
 <a${active === 'faq' ? ' class="on" aria-current="page"' : ''} href="faq.html">FAQ</a>
 <a${active === 'docs' ? ' class="on" aria-current="page"' : ''} href="docs.html">Docs</a>
+<a${active === 'policy' ? ' class="on" aria-current="page"' : ''} href="policy.html">Policy</a>
 <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch colour theme" title="Switch theme">
 <span class="i-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg></span>
 <span class="i-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
@@ -49,9 +50,9 @@ const FOOT = `
 <footer class="foot"><div class="shell">
 <div class="foot-in">
 <span>bve — a single-owner panel for Cloudflare Workers.</span>
-<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="${REPO}" rel="noopener noreferrer">GitHub</a></nav>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="${REPO}" rel="noopener noreferrer">GitHub</a></nav>
 </div>
-<p>MIT licensed · No analytics, no cookies, no fonts fetched from other hosts · Free-plan friendly by default</p>
+<p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default · Theme choice is kept in your browser only</p>
 </div></footer>
 <script src="assets/site.js" defer></script>
 </body>
@@ -85,16 +86,28 @@ page({
   active: 'setup',
   file: 'setup.html',
   title: 'Setup',
-  desc: 'Create a scoped Cloudflare API token and install bve with the hosted wizard or the self-setup zip. Update, reset, troubleshoot.',
+  desc: 'Step-by-step bve setup: create a Cloudflare API token, install with the hosted wizard, the release-zip installer, a manual Cloudflare dashboard upload, or host your own wizard.',
   crumb: 'Setup',
   kicker: 'Setup guide',
-  h1: 'Install in about a minute.',
-  lede: 'Three steps: make a token, run either installer, save the password it prints. Re-running an installer updates in place and keeps every setting.',
-  subnav: `<a href="#token">1 · Token</a><a href="#wizard">Wizard</a><a href="#zip">Panel zip</a><a href="#wizardzip">Wizard zip</a><a href="#accounts">Accounts</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a>`,
+  h1: 'Install it your way.',
+  lede: 'Four complete paths to a working panel: the hosted wizard, the release-zip installer, a hand-uploaded Worker in the Cloudflare dashboard, or your own copy of the wizard. Pick one — they all end at the same panel.',
+  subnav: `<a href="#before">Before you start</a><a href="#token">1 · Token</a><a href="#choose">Choose a method</a><a href="#wizard">Wizard</a><a href="#zip">Zip + installer</a><a href="#manual">Manual upload</a><a href="#wizardzip">Own wizard</a><a href="#firstrun">First run</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a>`,
   body: `
+<section class="block" id="before">
+<h2>Before you start</h2>
+<p class="sub">What you need, and the one rule worth keeping.</p>
+<div class="two">
+<div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/></svg></span><h3>A Cloudflare account</h3><p>A free account is enough. No paid plan, no custom domain. If you can open the Cloudflare dashboard and create a Worker, you are ready.</p></div>
+<div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg></span><h3>One of: a browser or Node 18+</h3><p>The hosted wizard needs only a browser. The zip installer and the manual method need Node 18 or newer — no <code>npm install</code>, no dependencies.</p></div>
+</div>
+<div class="prose" style="margin-top:16px">
+<div class="tip"><b>Golden rule: separate accounts.</b> Keep the wizard in one Cloudflare account and every panel in another. A mistake, a leaked token or a complaint against one then cannot reach the other. Both accounts are free.</div>
+</div>
+</section>
+
 <section class="block" id="token">
-<h2>Create the API token</h2>
-<p class="sub">The installer talks to the Cloudflare API with a token you create. It only ever needs three permissions, and it should be scoped to a single account.</p>
+<h2>Step 1 · Create the API token</h2>
+<p class="sub">Methods A, B and D talk to the Cloudflare API with a token you create. Method C (manual upload) needs no token at all.</p>
 <div class="tablewrap">
 <table>
 <thead><tr><th>Permission</th><th>Level</th><th>Why</th></tr></thead>
@@ -105,68 +118,137 @@ page({
 </tbody>
 </table>
 </div>
-<div class="prose">
-<p style="margin-top:14px">Open <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">dash.cloudflare.com/profile/api-tokens</a>, choose <b>Create Token</b> → <b>Custom token</b>, add the three permissions above and set <b>Account Resources</b> to the one account you want the panel in. Copy the token — it is shown once.</p>
-<div class="tip"><b>Free plan works.</b> Nothing in the install needs a paid subscription or a custom domain.</div>
+<div class="prose" style="margin-top:14px">
+<ol>
+<li>Open <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">dash.cloudflare.com/profile/api-tokens</a> and choose <b>Create Token</b> → <b>Create Custom Token</b>.</li>
+<li>Add the three permissions above. Leave the rest untouched.</li>
+<li>Under <b>Account Resources</b> pick <b>Include → one account only</b>. If the token can see several accounts, the installer will ask you which one to use.</li>
+<li>Create the token and copy it. It is shown once. The installer never logs it, and the wizard never stores it.</li>
+</ol>
+</div>
+</section>
+
+<section class="block" id="choose">
+<h2>Step 2 · Choose a method</h2>
+<p class="sub">All four produce the same panel. They differ in what you need and how much happens automatically.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Method</th><th>Needs</th><th>Automates</th><th>Best for</th></tr></thead>
+<tbody>
+<tr><td><a href="#wizard">A · Hosted wizard</a></td><td>Browser + token</td><td>Everything</td><td>Fastest path; works from a phone</td></tr>
+<tr><td><a href="#zip">B · Zip + installer</a></td><td>Node 18+ + token</td><td>Everything</td><td>Seeing the code; scripted or repeated installs</td></tr>
+<tr><td><a href="#manual">C · Manual upload</a></td><td>Browser + Node (once)</td><td>Only secret generation</td><td>You want no API token at all and to click every step yourself</td></tr>
+<tr><td><a href="#wizardzip">D · Own wizard</a></td><td>Node 18+ + token</td><td>Everything</td><td>Hosting the wizard yourself</td></tr>
+</tbody>
+</table>
 </div>
 </section>
 
 <section class="block" id="wizard">
-<h2>Path A — hosted wizard</h2>
-<p class="sub">Nothing to download. The wizard verifies your token, lists the accounts it can see, and creates the Worker (or Pages project) for you.</p>
+<h2>Method A · Hosted wizard</h2>
+<p class="sub">Nothing to download. The wizard verifies the token, lists the accounts it can reach, and creates the Worker or Pages project for you.</p>
 <div class="paths">
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
-<p>Paste the token, pick the account, choose Worker or Pages, and set the panel username and password. The live log shows each step as it runs.</p>
 <pre class="cmd">${WIZ}</pre>
 <span class="meta">no install · works on mobile</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
-<p>One Worker script with an opaque name, one KV namespace, and a seeded config. You get back the panel address, the admin username and a one-time password.</p>
+<p>One Worker script with an opaque name, one KV namespace, one <code>config</code> object. You get back the panel address, the admin username and a one-time password.</p>
 <span class="meta">worker or pages · same panel either way</span>
 </article>
 </div>
 <div class="prose" style="margin-top:16px">
 <ol>
-<li>Open the wizard and paste the token. <b>Verify token</b> lists the accounts it can reach.</li>
-<li>Pick one account, choose <b>Worker</b> or <b>Pages</b>, and type the admin username and password you want.</li>
-<li>Press <b>Install panel</b>. Wait for the log to reach the result card — it prints the address and saves nothing on the wizard side.</li>
-<li>Open the address, sign in, and keep the password somewhere safe. It can be changed later inside the panel.</li>
+<li>Paste the token and press <b>Verify token</b>. The accounts it can see appear in a list.</li>
+<li>Pick one account, choose <b>Worker</b> or <b>Pages</b>, and set the admin username and password (14+ characters).</li>
+<li>Press <b>Install panel</b>. The live log shows each Cloudflare API call; the result card prints the address and the password once.</li>
+<li>Open the address, sign in, and save the password somewhere safe. Nothing is stored on the wizard side.</li>
 </ol>
 </div>
 </section>
 
 <section class="block" id="zip">
-<h2>Path B — self-setup zip</h2>
-<p class="sub">Prefer to see the code? Download the panel zip from <a href="${REPO}/releases" rel="noopener noreferrer">Releases</a>, unpack it, and run the installer with Node 18 or newer. No dependencies to npm install.</p>
+<h2>Method B · Release zip + installer</h2>
+<p class="sub">Download the panel zip from <a href="${REPO}/releases" rel="noopener noreferrer">Releases</a>, unpack it, run one command. The installer does exactly what the wizard does, from your own terminal.</p>
 <div class="prose">
 <pre class="cmd">unzip bve-panel-${V}.zip
 cd bve-panel-${V}
 node install.mjs --token &lt;api-token&gt;</pre>
-<p>Flags the installer accepts:</p>
+<p>The zip contains four files:</p>
+<ul>
+<li><code>install.mjs</code> — the installer (Node 18+, zero dependencies)</li>
+<li><code>worker.js</code> — the hardened panel bundle that gets uploaded</li>
+<li><code>config.template.json</code> — the config shape with placeholder secrets; the installer fills them in</li>
+<li><code>README.md</code> — the same steps in short form</li>
+</ul>
+<div class="tip"><b>What the installer does:</b> verifies the token → claims or reuses a workers.dev subdomain → creates the KV namespace → generates every secret (share token, salt, route map, admin password hash) → writes the <code>config</code> object → uploads <code>worker.js</code> with the KV binding → enables the route → probes the login page until it answers.</div>
+<p>All options:</p>
 </div>
 <div class="tablewrap">
 <table>
 <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>--token</td><td>Your Cloudflare API token (required unless already supplied in the environment)</td></tr>
-<tr><td>--account</td><td>Account id to install into, when the token can see more than one</td></tr>
+<tr><td>--token</td><td>Cloudflare API token (or environment variable <code>CLOUDFLARE_API_TOKEN</code>)</td></tr>
+<tr><td>--account</td><td>Account id to install into, when the token sees more than one</td></tr>
 <tr><td>--user</td><td>Admin username for the panel login (default <code>admin</code>)</td></tr>
-<tr><td>--password</td><td>Admin password. Omit it and the installer generates a strong one and prints it once</td></tr>
-<tr><td>--update-base</td><td>Release prefix the installed panel should check for updates against</td></tr>
+<tr><td>--password</td><td>Admin password, 14+ characters. Omit it and a strong one is generated and printed once</td></tr>
+<tr><td>--update-base</td><td>Release base the panel checks for in-panel updates (for example the wizard's opaque release path)</td></tr>
+<tr><td>--manual</td><td>No API calls: print the config JSON and dashboard steps (see Method C)</td></tr>
 <tr><td>--help</td><td>Print the usage summary</td></tr>
 </tbody>
 </table>
 </div>
 <div class="prose" style="margin-top:14px">
-<p>The installer writes <code>config.template.json</code> next to itself with the non-secret shape of the config, uploads the hardened bundle and probes the login page until it answers.</p>
+<p>When it finishes, the installer prints the panel address, the username and the one-time password. Open the address and sign in. Running the same command again later is an update — it keeps your settings, links and password.</p>
+</div>
+</section>
+
+<section class="block" id="manual">
+<h2>Method C · Manual upload in the Cloudflare dashboard</h2>
+<p class="sub">No API token and no API calls. You create the KV namespace, the Worker and the binding by hand; the installer's <code>--manual</code> mode only generates the secrets so you do not have to invent them.</p>
+<div class="prose">
+<h3>C-1 · Prepare the files</h3>
+<pre class="cmd">unzip bve-panel-${V}.zip
+cd bve-panel-${V}
+node install.mjs --manual --user admin --password 'your-14-plus-char-password'</pre>
+<p>It prints a JSON object (the value for the KV key <code>config</code>), the sign-in path and a reminder of the username. Keep that terminal open — you will paste the JSON in step C-3. Nothing is sent anywhere.</p>
+
+<h3>C-2 · Create the KV namespace and the Worker</h3>
+<ol>
+<li>In the Cloudflare dashboard open <b>Storage &amp; Databases → Workers KV</b> and choose <b>Create namespace</b>. Any name works.</li>
+<li>Open <b>Workers &amp; Pages → Create → Create Worker</b> (also fine to use <b>Upload from dashboard</b> if offered), name it anything, and deploy the starter.</li>
+<li>Choose <b>Edit code</b>. Select everything in the editor and replace it with the full contents of <code>worker.js</code> from the zip. Deploy.</li>
+</ol>
+
+<h3>C-3 · Add the config to KV</h3>
+<ol>
+<li>Open your KV namespace → <b>Add entry</b>.</li>
+<li>Key: <code>config</code>. Value: paste the JSON printed in C-1 exactly, one object, no edits. Save.</li>
+</ol>
+<div class="tip"><b>Why one object?</b> The whole panel — settings, share tokens, password hash — is that single KV value. There is no database and nothing else to create.</div>
+
+<h3>C-4 · Bind the namespace and set the runtime</h3>
+<ol>
+<li>Open the Worker → <b>Settings → Bindings</b> → <b>Add</b> → <b>KV namespace</b>. Name the variable exactly <code>BVE_STORE</code> and pick the namespace from C-2.</li>
+<li>In <b>Settings → Runtime</b> set the compatibility date to <code>2024-11-01</code> and add the compatibility flag <code>nodejs_compat</code>.</li>
+<li>Deploy again if the dashboard asks you to.</li>
+</ol>
+<div class="tip"><b>Binding name matters.</b> The bundled <code>worker.js</code> looks for the namespace under the name <code>BVE_STORE</code>. The token-based installers rename it to a random binding; the manual path keeps the literal so the file works unedited.</div>
+
+<h3>C-5 · Open the panel</h3>
+<ol>
+<li>Open <code>https://&lt;worker-name&gt;.&lt;your-subdomain&gt;.workers.dev&lt;securePath&gt;/</code> — the exact secure path was printed in C-1 (the root of the Worker has nothing to show).</li>
+<li>Sign in with the username and password from C-1. Change the password inside the panel if you want a different one.</li>
+</ol>
+<p>To update a manually installed panel later, download the newer zip, replace the code with the new <code>worker.js</code> (same binding name), and keep the KV <code>config</code> you already have. Your settings and links survive.</p>
 </div>
 </section>
 
 <section class="block" id="wizardzip">
-<h2>Path C — your own wizard</h2>
-<p class="sub">You can install the wizard itself into another account. Useful if the public one is unreachable from where you are, or you want a private entry point.</p>
+<h2>Method D · Host your own wizard</h2>
+<p class="sub">Install the wizard itself into another account. Useful if the public one is unreachable where you are, or you want a private entry point.</p>
 <div class="prose">
 <pre class="cmd">unzip bve-wizard-${V}.zip
 cd bve-wizard-${V}
@@ -176,53 +258,64 @@ node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
 <table>
 <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>--name</td><td>Script name for the wizard Worker (pick something neutral)</td></tr>
-<tr><td>--release-path</td><td>Opaque prefix for the release artifacts the panels check for updates</td></tr>
+<tr><td>--name</td><td>Script name for the wizard Worker — pick something neutral</td></tr>
+<tr><td>--release-path</td><td>Opaque prefix for the release artifacts installed panels fetch their updates from</td></tr>
 <tr><td>--account</td><td>Account id, when the token sees more than one</td></tr>
 <tr><td>--token</td><td>Your Cloudflare API token</td></tr>
 </tbody>
 </table>
 </div>
+<div class="prose" style="margin-top:14px">
+<p>Remember the golden rule: the wizard lives in its own account, panels live in other accounts. Never install a panel into the account that hosts the wizard.</p>
+</div>
 </section>
 
-<section class="block" id="accounts">
-<h2>Keep the accounts separate</h2>
-<p class="sub">The one rule worth writing down.</p>
+<section class="block" id="firstrun">
+<h2>Step 3 · First run</h2>
+<p class="sub">You are signed in. Five minutes of setup, all optional.</p>
 <div class="prose">
-<p>Run the wizard in one Cloudflare account and every panel in a different account. A mistake, a leaked token or a complaint against one cannot then reach the other. Both are free accounts; there is no reason to share one.</p>
-<p>If you install with the zip, this is only a convention — the installer will happily put both in the same account. Follow it anyway.</p>
-<div class="tip"><b>One panel per account.</b> Names are opaque hashes, and the installer expects one panel per account. Need a second panel? Use a second account.</div>
+<ol>
+<li><b>Save the password.</b> It was printed once. You can change it under Settings → Password at any time; changing it also retires existing share links.</li>
+<li><b>Pick your language</b> in Settings → Account if English is not your default.</li>
+<li><b>Check the share variants.</b> Plain, Enhanced, ECH and Silent are all available; the share list defaults to 23 entries (max 43).</li>
+<li><b>Set your clean IPs</b> if you have a preferred list, or run the in-browser speed test to rank the default eight.</li>
+<li><b>Optional — Telegram bot.</b> Paste a BotFather token in Settings → Bot, then message the bot once. The first private chat becomes the owner; there is no pairing code. The bot can send share links, never a WARP private key.</li>
+<li><b>Optional — automatic updates.</b> Off by default. Turning it on is the only thing that schedules a cron trigger on the Worker.</li>
+</ol>
+<div class="tip"><b>Keep the address.</b> The panel only answers under its secure path with a random segment, and both the script name and namespace name are opaque hashes. Save the full address from the result card.</div>
 </div>
 </section>
 
 <section class="block" id="updates">
-<h2>Updates and passwords</h2>
+<h2>Updating and passwords</h2>
 <p class="sub">Re-running any installer is safe.</p>
 <div class="prose">
 <ul>
-<li><b>Updating:</b> run the wizard or the zip installer again against the same account. It finds the existing script, uploads the newer bundle and keeps your settings, share links and password.</li>
-<li><b>Changing the password:</b> do it inside the panel, or use the wizard's <b>reset password</b> action for a panel in the same account.</li>
-<li><b>Automatic updates:</b> off by default. Turning <code>autoUpdate</code> on is what schedules anything; while it is off the Worker runs no cron at all.</li>
-<li><b>Rolling back:</b> download the previous release, unpack it and run the same installer. Version is stored in the config, so the printed version updates on the next install.</li>
+<li><b>Updating:</b> run the wizard or the zip installer again against the same account (or re-upload <code>worker.js</code> in the dashboard for Method C). It finds the existing panel and keeps your settings, share links and password.</li>
+<li><b>Rolling back:</b> download the previous release zip and run the same installer, or upload the older <code>worker.js</code>.</li>
+<li><b>Forgot the password:</b> the wizard can reset the admin password for a panel in the same account, generating a new one and showing it once.</li>
+<li><b>Auto-update:</b> leave it off unless you want the Worker to fetch new bundles itself; the update base is written by the installer that knows your release host.</li>
 </ul>
 </div>
 </section>
 
 <section class="block" id="trouble">
 <h2>Troubleshooting</h2>
-<p class="sub">The four things that actually go wrong.</p>
+<p class="sub">The failures that actually happen, and what to do.</p>
 <div class="faq">
-<details><summary>A brand-new script's first upload returned an error<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Cloudflare sometimes rejects the very first upload of a brand-new script name. The installer deletes the empty script and tries once more. If it still fails, just run it again — the second run is a normal update.</div></details>
-<details><summary>The installer says the panel is not answering<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A new users.dev name can take a few seconds to resolve on some networks. The installer retries the probe. If it gives up, open the printed address in a browser; if that works, nothing is wrong.</div></details>
-<details><summary>The token is rejected with "unauthorized"<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Check the three permissions are set to Edit and that Account Resources covers the account you picked. Tokens copied with trailing spaces fail too; paste again cleanly.</div></details>
-<details><summary>The address opens a 404<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A panel only answers under its secure path; the root of the Worker has nothing to show. Use the full address from the result card, including the random path segment.</div></details>
+<details><summary>A brand-new script's first upload returned an error<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Cloudflare sometimes rejects the very first upload of a brand-new script name. The installer deletes the empty script and tries once more. If it still fails, run it again — the second run is a normal update.</div></details>
+<details><summary>The installer says the panel is not answering<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A new workers.dev name can take a few seconds to resolve on some networks, and KV writes take up to a minute to propagate. The installer retries the probe. If it gives up, open the printed address in a browser; if that works, nothing is wrong.</div></details>
+<details><summary>The token is rejected with "unauthorized"<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Check the three permissions are set to Edit and that Account Resources covers the account you picked. A token copied with trailing spaces fails the same way; paste it again cleanly.</div></details>
+<details><summary>The address opens a 404<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A panel only answers under its secure path; the root of the Worker has nothing to show. Use the full address from the result card (or C-1 for a manual install), including the random path segment.</div></details>
+<details><summary>Manual install signs in but settings do not save<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">That is the KV binding. Check Settings → Bindings has a KV namespace binding whose <b>variable name</b> is exactly <code>BVE_STORE</code>, spelled in capitals, pointing at the namespace that holds the <code>config</code> key. Redeploy after changing it.</div></details>
+<details><summary>The manual install page shows an error about a missing module<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Set the compatibility date to <code>2024-11-01</code> and add the <code>nodejs_compat</code> compatibility flag under Settings → Runtime, then deploy again.</div></details>
 </div>
 </section>
 
 <div class="callout">
 <div class="txt">
 <h2>Token ready?</h2>
-<p>The installer walks you through the account pick and prints the address when it is done.</p>
+<p>Method A is the shortest route: paste the token, pick the account, press install.</p>
 </div>
 <a class="btn" href="${WIZ}" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>`,
@@ -550,4 +643,96 @@ npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
 </div>`,
 });
 
+/* ───────────────────────── policy.html ───────────────────────── */
+page({
+  active: 'policy',
+  file: 'policy.html',
+  title: 'Privacy & terms',
+  desc: 'What bve collects, where it goes, and your rights — in plain words, matched to what the code actually does.',
+  crumb: 'Privacy & terms',
+  kicker: 'Privacy & terms',
+  h1: 'Privacy & terms, in plain words.',
+  lede: 'This page describes what bve stores, where it is stored, who receives it, and what you can delete — matched to what the code actually does, nothing more.',
+  subnav: '<a href="#data">Data &amp; storage</a><a href="#collection">What is collected</a><a href="#receives">Who receives it</a><a href="#cookies">Cookies &amp; local storage</a><a href="#analytics">Analytics &amp; SDKs</a><a href="#rights">Your rights</a><a href="#terms">Terms of service</a><a href="#contact">Contact</a>',
+  body: `<section class="block" id="data">
+<h2>Data &amp; storage</h2>
+<p class="sub">One object, one namespace, one account — yours.</p>
+<div class="prose">
+<p><b>Everything the panel stores is a single JSON object named <code>config</code> inside a single Cloudflare Workers KV namespace that lives in your own Cloudflare account.</b> It contains: settings (language, share count, variant preferences), secrets (salted admin password hash, session secret, capability tokens, route salts, subscription token), deploy information (worker name, binding name) and optional bot fields if you add a Telegram bot.</p>
+<p>The object is only ever read or written by your own Worker scripts — by you when you save settings, and by the panel itself when it builds a share list. Cloudflare KV keeps the object replicated within Cloudflare's infrastructure; nothing is stored on any third-party server.</p>
+<div class="tip"><b>The wizard stores nothing on its side.</b> It makes API calls during install and reads back the result for the live log. No token, no account id and no panel address is written to the wizard's own storage.</div>
+</div>
+</section>
+<section class="block" id="collection">
+<h2>What is collected</h2>
+<p class="sub">The panel never asks you for anything it does not need.</p>
+<div class="tablewrap"><table><thead><tr><th>Item</th><th>Stored?</th><th>Where</th><th>Purpose</th></tr></thead><tbody>
+<tr><td>Admin username</td><td>Yes</td><td>KV · config</td><td>Login identifier</td></tr>
+<tr><td>Admin password</td><td>No — only a salted hash</td><td>KV · config</td><td>Password verification at login</td></tr>
+<tr><td>Session</td><td>Yes — short-lived signed cookie</td><td>Your browser only</td><td>Keep you signed in during a browsing session</td></tr>
+<tr><td>Capability tokens</td><td>Yes</td><td>KV · config</td><td>Share lists and QR links answer only with a valid token</td></tr>
+<tr><td>Clean-IP rankings</td><td>Optional</td><td>KV · config</td><td>Your own browser speed test; written only when you run it</td></tr>
+<tr><td>Telegram bot token / chat id</td><td>Optional</td><td>KV · config</td><td>Owner-only share-link delivery on your request</td></tr>
+<tr><td>Personal data</td><td>Never</td><td>—</td><td>No names, emails, phone numbers or device IDs are collected anywhere</td></tr>
+</tbody></table></div>
+</section>
+<section class="block" id="receives">
+<h2>Who receives it</h2>
+<p class="sub">Two parties, only.</p>
+<div class="prose"><ul>
+<li><b>You</b> — through the panel login page and the settings you save.</li>
+<li><b>Cloudflare</b> — the Worker runs on Cloudflare Workers and the KV namespace is a Cloudflare service, so Cloudflare routes and stores the object as part of its infrastructure. No other provider receives data.</li>
+<li><b>Telegram</b> — only if you configure a bot token, and only the messages you explicitly send to your bot.</li>
+</ul>
+<p>There is no analytics script, no crash reporter, no marketing email provider and no CDN for assets. Every request the panel serves goes to <b>your</b> address on <b>your</b> Workers dev domain.</p>
+</div>
+</section>
+<section class="block" id="cookies">
+<h2>Cookies &amp; local storage</h2>
+<p class="sub">No tracking cookies.</p>
+<div class="prose"><ul>
+<li>The login form creates <b>one</b> signed session cookie (domain-scoped to your panel). It identifies your signed-in session only and expires when you sign out.</li>
+<li>No cookie carries an advertising or analytics identifier.</li>
+<li>The theme toggle stores one choice — <code>dark</code> or <code>light</code> — in this browser's <code>localStorage</code>. It never leaves your device.</li>
+<li>Because there are no third-party trackers, no cookie banner is needed.</li>
+</ul></div>
+</section>
+<section class="block" id="analytics">
+<h2>Analytics &amp; third-party SDKs</h2>
+<p class="sub">None.</p>
+<div class="prose">
+<p>The site and the panel load no fonts, images, scripts or trackers from other hosts. All icons are inline SVG; the theme font is the browser's system font stack. No pixel, no SDK, no data leaves your browser except what you type into your own panel's forms.</p>
+</div>
+</section>
+<section class="block" id="rights">
+<h2>Your rights</h2>
+<p class="sub">Delete anything, from inside the product or by deleting the account resources.</p>
+<div class="prose"><ul>
+<li><b>Delete your panel.</b> Remove the Worker script and its KV namespace in the Cloudflare dashboard. Both names are opaque hashes; use the panel address from your install result to find them. Deleting the namespace removes <code>config</code> entirely.</li>
+<li><b>Delete your password.</b> Change it in Settings → Password, which overwrites the hash; the previous hash is not kept.</li>
+<li><b>Delete your data.</b> Resetting the panel config deletes settings, tokens and bot fields in one KV write.</li>
+<li><b>No account to close elsewhere.</b> There is no bve-hosted account, no registration and no mailing list to unsubscribe from.</li>
+</ul></div>
+</section>
+<section class="block" id="terms">
+<h2>Terms of service</h2>
+<p class="sub">Honest, short, no dark patterns.</p>
+<div class="prose"><ul>
+<li><b>What you get:</b> a single-owner panel you run in your own Cloudflare account on the free plan. Nothing is sold; there is no subscription, no checkout and no hidden fee.</li>
+<li><b>What you keep:</b> your own Cloudflare resources, your own config object, your own data. If you stop using bve, delete the Worker script and namespace.</li>
+<li><b>Limitations:</b> free-plan friendly by design (one script, one namespace, no cron unless you switch automatic updates on). We make no claims about speed, invisibility or guaranteed connectivity on any network.</li>
+<li><b>Termination:</b> you may stop at any time by deleting the resources. Cloudflare's own terms govern their services; we add nothing on top.</li>
+<li><b>Reviews &amp; testimonials:</b> none are shown anywhere; nothing is AI-generated or incentivized.</li>
+</ul></div>
+</section>
+<section class="block" id="contact">
+<h2>Contact</h2>
+<p class="sub">Operator: <b>ILIV007</b> — contact via <a href="https://github.com/ILIV007/bve/issues" rel="noopener noreferrer">GitHub Issues</a>. No phone, no email address is published.</p>
+<div class="prose">
+<p>This is educational documentation, not legal advice. Which laws apply depends on where you and your users are; if you are unsure about obligations under any regime (GDPR, CCPA, CAN-SPAM, app-store rules), take this page to a lawyer before going public.</p>
+<p>The product name and logo have not been trademark-searched in every market; check locally before building marketing around them.</p>
+</div>
+</section>
+`,
+});
 console.log('done');

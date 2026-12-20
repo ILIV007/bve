@@ -30,6 +30,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') out.help = true;
+    else if (a === '--manual') out.manual = true;
     else if (a.startsWith('--')) {
       const k = a.slice(2);
       const v = argv[i + 1];
@@ -54,13 +55,15 @@ Options:
   --password <pw>      14+ character password (default: random, shown once)
   --update-base <url>  Wizard release base for in-panel updates
                        (e.g. https://your-wizard-host/<release-path>)
+  --manual             No API calls, no token: print the config JSON and
+                       dashboard steps for a hand-uploaded Worker
   --help               Show this help
 
 Required token permissions: Workers Scripts:Edit, Workers KV Storage:Edit.`);
   process.exit(0);
 }
 const token = args.token || process.env.CLOUDFLARE_API_TOKEN || '';
-if (!token) { console.error('Missing Cloudflare API token (use --token or CLOUDFLARE_API_TOKEN).'); process.exit(1); }
+if (!token && !args.manual) { console.error('Missing Cloudflare API token (use --token or CLOUDFLARE_API_TOKEN).'); process.exit(1); }
 
 // ---- tiny utilities ----
 function randomToken(bytes = 18) {
@@ -216,6 +219,64 @@ async function uploadScript(accountId, names, nsId, code) {
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
   form.append('worker.js', new Blob([code], { type: 'application/javascript+module' }), 'worker.js');
   await cf('PUT', `/accounts/${accountId}/workers/scripts/${names.script}`, form, true);
+}
+
+function manualConfig() {
+  // no-token path: seed exactly what seedConfig() would, with deploy/update
+  // fields left empty so the owner fills them in the dashboard (or later).
+  const tpl = JSON.parse(fs.readFileSync(path.join(HERE, 'config.template.json'), 'utf8'));
+  const password = (args.password || '').trim() || randomToken(14);
+  if (password.length < 14) throw new Error('Password must be at least 14 characters.');
+  const { salt, hash } = hashPassword(password);
+  Object.assign(tpl, {
+    version: VERSION,
+    securePath: randomToken(16),
+    routeSalt: randomToken(6),
+    routeMap: { vless: randomToken(4), trojan: randomToken(4), ss: randomToken(4), xhttp: randomToken(4), grpc: randomToken(4) },
+    subToken: randomToken(12),
+    panelName: randomToken(5).toLowerCase(),
+    jwtSecret: randomToken(36),
+    adminUser: (args.user || 'admin').trim() || 'admin',
+    adminPassSalt: salt,
+    adminPassHash: hash,
+    uuid: uuidv4(),
+    trojanPassword: randomToken(20),
+    ssPassword: randomToken(20),
+    deploy: null,
+    updateToken: '',
+    updateBase: '',
+    installCompleted: true,
+    createdAt: new Date().toISOString(),
+  });
+  return { cfg: tpl, password };
+}
+
+if (args.manual) {
+  const { cfg, password } = manualConfig();
+  console.log(`bve panel manual setup ${VERSION}
+
+No API calls were made. Follow these steps in the Cloudflare dashboard:
+
+  1. Storage & Databases -> KV -> Create a namespace (any name).
+  2. Inside that namespace: Add entry — Key: config
+     Value: the JSON below (copy it exactly, one object).
+  3. Workers & Pages -> Create -> Create Worker (any name) -> Deploy,
+     then Edit code: replace everything with the contents of worker.js
+     from this zip. In Settings -> Bindings add a KV namespace binding
+     named  BVE_STORE  pointing at the namespace from step 1, and in
+     Settings -> Runtime set compatibility date 2024-11-01 and add the
+     nodejs_compat flag.
+  4. Open https://<worker-name>.<your-subdomain>.workers.dev/<securePath>/
+     and sign in with the username and password below.
+
+  Sign-in URL path : /${cfg.securePath}/
+  Admin username   : ${cfg.adminUser}
+  Admin password   : ${args.password ? '(the one you passed with --password)' : password}
+
+----- config JSON (KV key: config) -----
+${JSON.stringify(cfg, null, 2)}
+----- end config -----`);
+  process.exit(0);
 }
 
 async function main() {

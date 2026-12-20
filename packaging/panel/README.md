@@ -68,6 +68,8 @@ the panel installs a weekly cron schedule only when it has a valid update base.
 
 ## Manual / no-Node path
 
+The installer has a `--manual` mode that makes no API calls at all: it prints the config JSON and the exact dashboard steps (KV namespace → `config` key → Worker → `worker.js` → `BVE_STORE` binding).
+
 You can also deploy with Wrangler: create a KV namespace, bind it under any binding name,
 replace the `BVE_STORE` literal in `worker.js` with that binding name, put it in a Wrangler
 project as a module (`main = "worker.js"`), deploy, then open the panel once to complete seeding.
