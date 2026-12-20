@@ -18,6 +18,14 @@ check('legacy /releases/panel.b64', (await req('/releases/panel.b64')).status, 2
 
 // ── with RELEASE_PATH ──
 const env = { RELEASE_PATH: 'rel-7c1f9a2e' };
+// ── docs redirect ──
+const docsRes = await req('/docs', env);
+check('/docs redirects', docsRes.status, 302);
+check('/docs location is https', /^https:\/\//.test(docsRes.headers.get('location') || ''), 'true');
+const docsOverride = await req('/docs', { DOCS_URL: 'https://docs.example/x/' });
+check('DOCS_URL binding overrides', docsOverride.headers.get('location'), 'https://docs.example/x/');
+const badDocs = await req('/docs', { DOCS_URL: 'javascript:alert(1)' });
+check('non-https DOCS_URL ignored', badDocs.headers.get('location'), 'https://iliv007.github.io/bve/');
 check('/releases/latest.json hidden', (await req('/releases/latest.json', env)).status, 404);
 check('/releases/panel.b64 hidden', (await req('/releases/panel.b64', env)).status, 404);
 const gatedManifest = await req('/rel-7c1f9a2e/latest.json', env);

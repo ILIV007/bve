@@ -89,6 +89,14 @@ const API_RATE_LIMITS = {
   'reset-password': { limit: 5, windowMs: 60_000 },
 };
 const MAX_API_BODY_BYTES = 16 * 1024;
+// Where "more info" points. Kept here (not in the page) so the docs host and
+// path never appear in the served HTML — the page links to /docs and the worker
+// redirects. Override with a DOCS_URL binding if the site moves.
+const DOCS_URL = 'https://iliv007.github.io/bve/';
+function docsUrl(env) {
+  const v = env && env.DOCS_URL;
+  return typeof v === 'string' && /^https:\/\/[^\s]+$/.test(v) ? v : DOCS_URL;
+}
 const apiRateBuckets = new Map(); // `${ip}:${endpoint}` -> { count, resetAt }
 function clientIp(request) {
   return (request.headers.get('cf-connecting-ip') || '').trim() || 'unknown';
@@ -215,6 +223,11 @@ export default {
     }
     if (request.method === 'GET' && url.pathname === '/') {
       return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex, nofollow', ...SECURITY_HEADERS } });
+    }
+    // v1.5.9: the page links here instead of linking out directly, so the
+    // documentation site's hostname and path never appear in the page HTML.
+    if (request.method === 'GET' && (url.pathname === '/docs' || url.pathname === '/docs/')) {
+      return new Response(null, { status: 302, headers: { location: docsUrl(env), ...SECURITY_HEADERS } });
     }
     // Update distribution (v1.3.0): the GitHub repo is private, so this
     // wizard host is the public update source for installed panels.

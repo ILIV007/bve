@@ -2,563 +2,406 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<meta name="description" content="bve — a personal, single-user Cloudflare Worker panel. One account, one KV, hardened releases, offline zips and a one-click wizard.">
-<meta property="og:title" content="bve — your own cloud on a Cloudflare Worker">
-<meta property="og:description" content="Personal single-user panel on Cloudflare Free. Subscription links, clean-IP test, Rescue, Warp, Telegram bot. Offline zips + one-click wizard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b0b0d">
+<title>bve — a private Cloudflare Worker panel · v1.5.9</title>
+<meta name="description" content="bve is a single-owner Cloudflare Worker panel: install it with a one-minute wizard or a self-setup zip, then manage your own share links, client configs and bot from one quiet dashboard.">
+<meta property="og:title" content="bve — a private Cloudflare Worker panel">
+<meta property="og:description" content="Single-owner panel for Cloudflare Workers. One-minute wizard, self-setup zip, free-plan friendly, hardened.">
 <meta property="og:type" content="website">
-<title>bve — personal Cloudflare panel · v1.5.9</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101012'/%3E%3Ccircle cx='32' cy='34' r='15' fill='%23f5654a'/%3E%3Ccircle cx='26' cy='30' r='4' fill='%23101012' opacity='.35'/%3E%3Cpath d='M17 40c8 7 22 7 30 0' stroke='%23f6a94a' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0b0d'/%3E%3Cpath d='M12 5 4.5 9l7.5 4 7.5-4L12 5Z' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m4.5 13 7.5 4 7.5-4' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
+</script>
 <style>
-/* bve site — coral / orange-red token layer (same family as panel + wizard) */
-:root{
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
-  --bg:#0e0e10; --bg-soft:#131317; --surface:#19191c; --surface-2:#202026;
-  --text:#f4f1ee; --muted:#b8b1a9; --faint:#8d867f;
-  --primary:#f5654a; --primary-hover:#e05540; --primary-deep:#b23a28; --on-primary:#101012;
-  --secondary:#f6a94a; --secondary-deep:#c47a1e;
-  --border:#2b2b33; --border-strong:#3c3c47;
-  --ok:#4fc8ae; --warn:#e8b23f; --bad:#f0654d;
-  --glow: 245 101 74;
-  --radius: 16px; --radius-sm: 10px;
-  --shadow: 0 18px 50px -22px rgba(0,0,0,.75);
-  --maxw: 1120px;
+:root,html[data-theme="dark"]{color-scheme:dark;
+ --bg:#0b0b0d;--bg-2:#0f0f13;--surface:#141418;--surface-2:#1a1a20;--field:#0f0f13;
+ --ink:#ededf0;--ink-2:#a6a6b2;--ink-3:#77778a;
+ --accent:#f5654a;--accent-2:#f6a94a;--accent-ink:#12060a;
+ --ok:#4fc8ae;--warn:#e8b23f;--bad:#f0654d;
+ --line:#26262f;--line-2:#3a3a46;--ring:#f5654a80;--glow:rgba(245,101,74,.14);
+ --r:12px;--r-sm:9px;--r-lg:18px;
+ --sh:0 1px 0 rgba(255,255,255,.04) inset,0 20px 50px -34px rgba(0,0,0,.9);
+ --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+ --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+ --mesh:radial-gradient(58% 42% at 50% -6%,rgba(245,101,74,.14),transparent 72%),radial-gradient(44% 34% at 92% 8%,rgba(246,169,74,.09),transparent 70%);
 }
-html[data-theme="light"]{
-  --bg:#f7f4f0; --bg-soft:#f1ece5; --surface:#ffffff; --surface-2:#faf7f3;
-  --text:#1b1b1f; --muted:#57524c; --faint:#787169;
-  --primary:#b23a28; --primary-hover:#9c3222; --primary-deep:#7f281b; --on-primary:#ffffff;
-  --secondary:#b45309; --secondary-deep:#8f3f07;
-  --border:#e2dad1; --border-strong:#cfc5b9;
-  --ok:#0d6a5c; --warn:#8a5a00; --bad:#a52a10;
-  --glow: 178 58 40;
-  --shadow: 0 18px 50px -30px rgba(60,30,20,.35);
+html[data-theme="light"]{color-scheme:light;
+ --bg:#f7f5f2;--bg-2:#fffdfb;--surface:#ffffff;--surface-2:#f2eee9;--field:#fffdfb;
+ --ink:#17171b;--ink-2:#4d4741;--ink-3:#7a736c;
+ --accent:#b23a28;--accent-2:#a35708;--accent-ink:#fff;
+ --ok:#0c6255;--warn:#8a5a00;--bad:#a72c12;
+ --line:#e2dad2;--line-2:#cdc3b8;--ring:#b23a2859;--glow:rgba(178,58,40,.10);
+ --sh:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -34px rgba(30,18,10,.45);
+ --mesh:radial-gradient(58% 42% at 50% -6%,rgba(178,58,40,.10),transparent 72%),radial-gradient(44% 34% at 92% 8%,rgba(163,87,8,.07),transparent 70%);
 }
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth}
-@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms !important;animation-duration:.01ms !important}}
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);line-height:1.65;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:var(--primary);text-decoration:none}
-a:hover{text-decoration:underline}
-:focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:6px}
-::selection{background:rgba(var(--glow),.32)}
-.skip{position:absolute;left:-999px;top:8px;background:var(--surface);padding:8px 14px;border-radius:8px;z-index:100}
-.skip:focus{left:8px}
-.wrap{width:min(var(--maxw),92vw);margin-inline:auto}
-.mono{font-family:var(--font-mono)}
-.topbar{position:sticky;top:0;z-index:50;background:color-mix(in oklab,var(--bg) 82%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
-.topbar .wrap{display:flex;align-items:center;gap:18px;min-height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.15rem;color:var(--text);letter-spacing:-.01em}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:76px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+body{margin:0;font-family:var(--font);font-size:16px;line-height:1.62;color:var(--ink);background:var(--bg);background-image:var(--mesh);background-repeat:no-repeat;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+h1,h2,h3,h4{margin:0;letter-spacing:-.024em;line-height:1.2;text-wrap:balance}
+p{margin:0}
+ul,ol{margin:0;padding:0;list-style:none}
+code,pre{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:16px;top:12px;z-index:80;background:var(--surface);border:1px solid var(--accent);color:var(--ink);padding:10px 16px;border-radius:var(--r-sm)}
+.shell{max-width:1120px;margin:0 auto;padding:0 22px}
+
+/* ── top bar ── */
+.top{position:sticky;top:0;z-index:60;backdrop-filter:blur(14px) saturate(140%);background:color-mix(in srgb,var(--bg) 84%,transparent);border-bottom:1px solid var(--line)}
+.top-in{max-width:1120px;margin:0 auto;padding:9px 22px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:750;font-size:15.5px;letter-spacing:-.02em}
 .brand:hover{text-decoration:none}
-.brand .mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,var(--primary),var(--secondary));color:#101012;font-size:17px;box-shadow:0 0 0 1px rgba(255,255,255,.08) inset}
-.navlinks{display:flex;gap:4px;margin-left:auto;align-items:center;flex-wrap:wrap}
-.navlinks a{color:var(--muted);font-size:.92rem;padding:7px 11px;border-radius:9px}
-.navlinks a:hover{color:var(--text);background:var(--surface);text-decoration:none}
-.theme-btn{display:inline-flex;align-items:center;gap:7px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:7px 13px;font:inherit;font-size:.86rem;cursor:pointer}
-.theme-btn:hover{border-color:var(--border-strong)}
-@media (max-width:820px){.navlinks a.linkish{display:none}}
-.hero{position:relative;padding:clamp(54px,9vw,112px) 0 56px;overflow:hidden}
-.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(90px);opacity:.42;z-index:-1;pointer-events:none}
-.hero::before{width:620px;height:620px;background:radial-gradient(circle,var(--primary),transparent 65%);top:-240px;right:-140px}
-.hero::after{width:520px;height:520px;background:radial-gradient(circle,var(--secondary),transparent 68%);bottom:-300px;left:-160px;opacity:.25}
-.badge-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
-.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);background:color-mix(in oklab,var(--surface) 80%,transparent);color:var(--muted);border-radius:999px;padding:5px 12px;font-size:.82rem}
-.pill strong{color:var(--text);font-weight:650}
-.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
-h1{font-size:clamp(2.2rem,6vw,4rem);line-height:1.05;letter-spacing:-.035em;margin:0 0 18px;max-width:16ch;font-weight:850}
-h1 .grad{background:linear-gradient(100deg,var(--primary),var(--secondary));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lede{font-size:clamp(1.02rem,1.5vw,1.18rem);color:var(--muted);max-width:62ch;margin:0 0 28px}
-.cta-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:12px;font-weight:700;font-size:.98rem;border:1px solid transparent;transition:transform .15s ease,background .15s ease;cursor:pointer;font-family:inherit}
-.btn:hover{text-decoration:none;transform:translateY(-1px)}
-.btn-primary{background:var(--primary);color:var(--on-primary)}
-.btn-primary:hover{background:var(--primary-hover)}
-.btn-ghost{background:var(--surface);color:var(--text);border-color:var(--border)}
-.btn-ghost:hover{border-color:var(--border-strong);background:var(--surface-2)}
-.hero-sub{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:var(--faint);font-size:.86rem}
-.hero-sub a{color:var(--muted);border-bottom:1px dashed var(--border-strong)}
-.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(28px,5vw,64px);align-items:center}
-@media (max-width:920px){.hero-grid{grid-template-columns:1fr}}
-.term{background:#0b0b0d;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;font-family:var(--font-mono);font-size:.82rem;color:#e8e3dc;transform:rotate(.4deg)}
-.term-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #222228;background:#101014}
-.term-head i{width:10px;height:10px;border-radius:50%;display:block}
-.term-head i:nth-child(1){background:#f0654d}.term-head i:nth-child(2){background:#e8b23f}.term-head i:nth-child(3){background:#4fc8ae}
-.term-head span{margin-left:6px;color:#9a938c;font-size:.76rem}
-.term-body{padding:16px 16px 18px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
-.term .c{color:#8f8881}.term .g{color:#7fd6c2}.term .y{color:#f6a94a}.term .r{color:#ff8a73}.term .k{color:#e8e3dc}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:28px}
-.stat{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:15px 16px}
-.stat b{display:block;font-size:1.35rem;letter-spacing:-.02em;line-height:1.2}
-.stat span{font-size:.8rem;color:var(--muted)}
-@media (max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
-section{padding:clamp(48px,7vw,86px) 0;position:relative}
-.sec-head{margin-bottom:34px;max-width:66ch}
-.eyebrow{font-family:var(--font-mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--primary);margin:0 0 9px}
-h2{font-size:clamp(1.65rem,3.2vw,2.4rem);line-height:1.12;letter-spacing:-.025em;margin:0 0 12px;font-weight:800}
-h3{font-size:1.12rem;margin:0 0 8px;letter-spacing:-.01em}
-.sec-head p{color:var(--muted);margin:0;font-size:1.02rem}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-@media (max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:600px){.cards{grid-template-columns:1fr}}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 20px 18px;transition:border-color .15s ease,transform .15s ease}
-.card:hover{border-color:var(--border-strong);transform:translateY(-2px)}
-.card .ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;margin-bottom:12px;background:color-mix(in oklab,var(--primary) 14%,transparent);border:1px solid color-mix(in oklab,var(--primary) 26%,transparent)}
-.card p{margin:0;color:var(--muted);font-size:.93rem}
-.card code,.inline-code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;color:var(--text)}
-.band{background:var(--bg-soft);border-block:1px solid var(--border)}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
-.tab{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:8px 15px;font:inherit;font-size:.9rem;cursor:pointer}
-.tab[aria-selected="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
-.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
-.panel[hidden]{display:none}
-.steps{counter-reset:step;list-style:none;padding:0;margin:0;display:grid;gap:16px}
-.steps li{position:relative;padding-left:42px}
-.steps li::before{counter-increment:step;content:counter(step);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:color-mix(in oklab,var(--primary) 16%,transparent);color:var(--primary);border:1px solid color-mix(in oklab,var(--primary) 30%,transparent);font-family:var(--font-mono);font-size:.82rem;font-weight:700}
-.steps p{margin:4px 0 0;color:var(--muted);font-size:.94rem}
-.code{position:relative;background:#0b0b0d;border:1px solid #26262d;border-radius:12px;padding:14px 46px 14px 16px;font-family:var(--font-mono);font-size:.84rem;color:#ece7e0;overflow-x:auto;margin:12px 0 0;line-height:1.7}
-.code .cm{color:#8b847d}
-.copy{position:absolute;top:8px;right:8px;background:#1b1b20;border:1px solid #30303a;color:#c9c3bc;border-radius:8px;font:inherit;font-family:var(--font-mono);font-size:.72rem;padding:4px 8px;cursor:pointer}
-.copy:hover{color:#fff;border-color:#4a4a57}
-.two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-@media (max-width:820px){.two-col{grid-template-columns:1fr}}
-.klist{list-style:none;margin:0;padding:0;display:grid;gap:9px}
-.klist li{padding-left:24px;position:relative;color:var(--muted);font-size:.95rem}
-.klist li::before{content:"✓";position:absolute;left:0;top:0;color:var(--ok);font-weight:800}
-.klist li strong{color:var(--text);font-weight:650}
-.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
-table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:620px}
-th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
-th{font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);background:var(--surface-2);font-weight:700}
+.brand .mk{width:28px;height:28px;color:var(--accent);flex:none}
+.tag-v{font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:999px;padding:1px 7px}
+.nav{margin-left:auto;display:flex;align-items:center;gap:2px}
+.nav a{color:var(--ink-2);font-size:13px;font-weight:600;padding:9px 11px;border-radius:var(--r-sm);min-height:40px;display:inline-flex;align-items:center;transition:color .16s,background .16s}
+.nav a:hover{color:var(--ink);background:var(--surface);text-decoration:none}
+.icon-btn{width:40px;height:40px;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--ink-2);cursor:pointer;padding:0;transition:color .16s,border-color .16s}
+.icon-btn:hover{color:var(--accent);border-color:var(--accent)}
+.icon-btn svg{width:17px;height:17px}
+html[data-theme="light"] .i-moon{display:none}
+html[data-theme="dark"] .i-sun{display:none}
+
+/* ── hero ── */
+.hero{padding:74px 0 10px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:16px}
+.eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--glow);display:block}
+h1{font-size:clamp(32px,4.6vw,50px);font-weight:820;letter-spacing:-.038em}
+h1 em{font-style:normal;color:var(--accent)}
+.lede{margin-top:16px;font-size:17px;color:var(--ink-2);max-width:48ch}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:11px 22px;font-size:14px;font-weight:700;color:var(--accent-ink);background:var(--accent);border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;transition:background .16s,transform .12s}
+.btn:hover{background:color-mix(in srgb,var(--accent) 88%,#000);text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.btn svg{width:15px;height:15px;flex:none}
+.btn.ghost{background:none;color:var(--ink-2);border-color:var(--line)}
+.btn.ghost:hover{color:var(--ink);border-color:var(--line-2);background:var(--surface)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:22px}
+.chips li{font-size:12px;font-weight:600;color:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:5px 11px;display:inline-flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.chips svg{width:13px;height:13px;color:var(--ok);flex:none}
+
+/* terminal-ish hero card */
+.snip{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--sh)}
+.snip-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+.dots{display:flex;gap:5px}
+.dots i{width:8px;height:8px;border-radius:50%;display:block}
+.dots i:nth-child(1){background:#ff5f56}.dots i:nth-child(2){background:#ffbd2e}.dots i:nth-child(3){background:#27c93f}
+.snip-bar span{font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+.snip pre{margin:0;padding:16px 18px;font-size:12.5px;line-height:1.85;overflow-x:auto;color:#c3c3d0}
+html[data-theme="light"] .snip pre{color:#3a3440}
+.snip .c{color:#5fd3bb}.snip .g{color:#63d6a2}.snip .m{color:#e8b23f}.snip .d{color:#6d6d7c}
+
+/* ── stats ── */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin-top:52px}
+.stat{background:var(--surface);padding:20px}
+.stat b{display:block;font-size:23px;font-weight:800;letter-spacing:-.03em}
+.stat span{font-size:12px;color:var(--ink-3);font-weight:600}
+
+/* ── sections ── */
+.sec{padding:70px 0 0}
+.sec-head{max-width:64ch;margin-bottom:26px}
+.kicker{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.12em;text-transform:uppercase;margin-bottom:12px}
+.sec-head h2{font-size:clamp(23px,2.8vw,31px);font-weight:790}
+.sec-head p{margin-top:11px;font-size:15.5px;color:var(--ink-2)}
+
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:9px}
+.card .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,transparent);flex:none}
+.card .ic svg{width:17px;height:17px}
+.card h3{font-size:14.5px;font-weight:700}
+.card p{font-size:13px;color:var(--ink-2);line-height:1.6}
+
+/* setup steps */
+.bigsteps{display:grid;gap:12px;counter-reset:s}
+.bstep{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+.bstep .num{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.bstep h3{font-size:15.5px;font-weight:700}
+.bstep p{font-size:13.5px;color:var(--ink-2);margin-top:5px;line-height:1.65}
+.bstep code{font-size:12.5px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--ink)}
+
+/* install paths */
+.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.path{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:10px}
+.path h3{font-size:15px;font-weight:720;display:flex;align-items:center;gap:8px}
+.path h3 svg{width:16px;height:16px;color:var(--accent);flex:none}
+.path p{font-size:13px;color:var(--ink-2);line-height:1.6}
+.cmd{background:var(--field);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 13px;font-size:12px;line-height:1.7;overflow-x:auto;color:var(--ink);white-space:pre}
+.path .meta{font-size:11.5px;color:var(--ink-3);font-family:var(--mono)}
+
+/* table */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
 tr:last-child td{border-bottom:0}
-td code{font-family:var(--font-mono);font-size:.84em;color:var(--primary)}
-details{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:0 18px;margin-bottom:10px}
-details[open]{border-color:var(--border-strong)}
-summary{cursor:pointer;padding:15px 0;font-weight:650;list-style:none;display:flex;justify-content:space-between;gap:14px;align-items:center}
+td:first-child{font-family:var(--mono);font-size:12.5px;color:var(--accent);white-space:nowrap}
+td{color:var(--ink-2)}
+
+/* faq */
+.faq{display:grid;gap:8px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+details[open]{border-color:var(--line-2)}
+summary{display:flex;align-items:center;gap:12px;padding:15px 18px;font-size:14.5px;font-weight:650;cursor:pointer;list-style:none;min-height:52px;transition:color .15s}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"+";font-family:var(--font-mono);color:var(--primary);font-size:1.15rem}
-details[open] summary::after{content:"–"}
-details p{margin:0 0 15px;color:var(--muted);font-size:.94rem}
-.notice{display:flex;gap:12px;align-items:flex-start;border:1px solid color-mix(in oklab,var(--secondary) 35%,var(--border));background:color-mix(in oklab,var(--secondary) 8%,var(--surface));border-radius:14px;padding:15px 17px;font-size:.92rem;color:var(--muted)}
-.notice strong{color:var(--text)}
-.notice .e{font-size:1.05rem;line-height:1.4}
-.cta-box{background:linear-gradient(135deg,color-mix(in oklab,var(--primary) 16%,var(--surface)),var(--surface) 55%,color-mix(in oklab,var(--secondary) 12%,var(--surface)));border:1px solid var(--border-strong);border-radius:22px;padding:clamp(26px,4vw,44px);display:flex;gap:22px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.cta-box h2{margin:0 0 6px}
-.cta-box p{margin:0;color:var(--muted);max-width:52ch}
-footer{border-top:1px solid var(--border);padding:34px 0 44px;color:var(--faint);font-size:.88rem}
-footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-start}
-footer nav{display:flex;gap:16px;flex-wrap:wrap}
-footer a{color:var(--muted)}
-.hr{height:1px;background:var(--border);border:0;margin:0}
-.small{font-size:.84rem;color:var(--faint)}
-.hidden{display:none !important}
+summary:hover{color:var(--accent)}
+summary .plus{margin-left:auto;width:15px;height:15px;color:var(--ink-3);flex:none;transition:transform .2s}
+details[open] summary .plus{transform:rotate(45deg)}
+details .ans{padding:0 18px 16px;font-size:13.5px;color:var(--ink-2);line-height:1.68;max-width:74ch}
+details .ans code{font-size:12.5px;background:var(--field);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ink)}
+
+/* docs grid */
+.docs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.doc{display:flex;flex-direction:column;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;color:var(--ink);transition:border-color .18s,transform .18s}
+.doc:hover{border-color:var(--accent);text-decoration:none;transform:translateY(-1px)}
+.doc h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px}
+.doc h3 svg{width:14px;height:14px;color:var(--accent);flex:none}
+.doc p{font-size:12.5px;color:var(--ink-2);line-height:1.55}
+.doc .mono{font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+
+/* callout */
+.callout{margin-top:52px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:28px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;box-shadow:var(--sh)}
+.callout .txt{flex:1;min-width:260px}
+.callout h2{font-size:19px;font-weight:750}
+.callout p{font-size:13.5px;color:var(--ink-2);margin-top:6px}
+
+/* footer */
+.foot{margin-top:72px;border-top:1px solid var(--line);padding:26px 0 46px}
+.foot-in{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink-3)}
+.foot-in nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+.foot-in a{color:var(--ink-3);font-weight:600}
+.foot-in a:hover{color:var(--accent);text-decoration:none}
+.foot p{margin-top:12px;font-size:11.5px;color:var(--ink-3);line-height:1.75;max-width:80ch;font-family:var(--mono)}
+
+@media(max-width:920px){
+ .hero{grid-template-columns:1fr;gap:34px;padding-top:52px}
+ .grid3,.docs{grid-template-columns:1fr 1fr}
+ .paths{grid-template-columns:1fr}
+ .stats{grid-template-columns:1fr 1fr}
+}
+@media(max-width:640px){
+ .nav a{display:none}
+ .grid3,.docs{grid-template-columns:1fr}
+ .stat{padding:15px 16px}
+ .stat b{font-size:19px}
+ h1{font-size:31px}
+ .sec{padding-top:54px}
+ .bstep{grid-template-columns:1fr}
+ .callout{padding:20px}
+}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="topbar">
-  <div class="wrap">
-    <a class="brand" href="#top" aria-label="bve home"><span class="mark" aria-hidden="true">🪼</span> bve</a>
-    <nav class="navlinks" aria-label="Main">
-      <a class="linkish" href="#features">Features</a>
-      <a class="linkish" href="#install">Install</a>
-      <a class="linkish" href="#after">After install</a>
-      <a class="linkish" href="#config">Config</a>
-      <a class="linkish" href="#security">Security</a>
-      <a class="linkish" href="#docs">Docs</a>
-      <a href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">Wizard ↗</a>
-      <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch colour theme"><span id="themeIcon" aria-hidden="true">☀️</span><span id="themeText">Light</span></button>
-    </nav>
-  </div>
-</header>
 
-<main id="main">
-<div id="top"></div>
+<header class="top"><div class="top-in">
+<a class="brand" href="#top"><span class="mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>bve <span class="tag-v">v1.5.9</span></a>
+<nav class="nav" aria-label="Sections">
+<a href="#overview">Overview</a>
+<a href="#setup">Setup</a>
+<a href="#config">Config</a>
+<a href="#faq">FAQ</a>
+<a href="#docs">Docs</a>
+<button type="button" class="icon-btn" id="themeBtn" aria-label="Switch colour theme" title="Switch theme">
+<span class="i-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg></span>
+<span class="i-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
+</button>
+</nav>
+</div></header>
 
-<!-- HERO -->
-<section class="hero" aria-labelledby="hero-title">
-  <div class="wrap hero-grid">
-    <div>
-      <div class="badge-row">
-        <span class="pill"><span class="dot"></span> <strong>v1.5.9</strong> · live</span>
-        <span class="pill">☁️ Cloudflare Free plan ready</span>
-        <span class="pill">🛡️ BLA-hardened bundles</span>
-      </div>
-      <h1 id="hero-title">Your own cloud,<br><span class="grad">on one Worker.</span></h1>
-      <p class="lede">bve is a personal, single-user panel that lives in <strong>your</strong> Cloudflare account: subscription links, clean-IP testing, Rescue, Warp and a Telegram bot. Install it with the hosted wizard or a pre-hardened offline zip — no build step, no custom domain.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">Open the wizard ↗</a>
-        <a class="btn btn-ghost" href="https://github.com/ILIV007/bve/releases" target="_blank" rel="noopener">Download zips ↓</a>
-      </div>
-      <div class="hero-sub">
-        <span>Clean URL: <a href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">iv.ivbve.workers.dev</a></span>
-        <span>Prefix-free mirror: <a href="https://ivbve.pages.dev/" target="_blank" rel="noopener">ivbve.pages.dev</a></span>
-      </div>
-      <div class="stats" role="list" aria-label="Key numbers">
-        <div class="stat" role="listitem"><b>23 → 43</b><span>configs · default 23</span></div>
-        <div class="stat" role="listitem"><b>9</b><span>UI languages · RTL</span></div>
-        <div class="stat" role="listitem"><b>408</b><span>checks green</span></div>
-        <div class="stat" role="listitem"><b>2</b><span>zips · offline setup</span></div>
-      </div>
-    </div>
-    <div class="term" role="img" aria-label="Example wizard install terminal output">
-      <div class="term-head"><i></i><i></i><i></i><span>wizard · install</span></div>
-      <div class="term-body"><span class="c">$ open</span> <span class="y">https://iv.ivbve.workers.dev/</span>
-<span class="k">✓</span> token verified <span class="c">· 1 account</span>
-<span class="k">✓</span> workers.dev subdomain ready
-<span class="k">✓</span> kv namespace created <span class="c">(opaque)</span>
-<span class="k">✓</span> config seeded <span class="c">· fresh secrets</span>
-<span class="k">✓</span> hardened panel uploaded
-<span class="k">✓</span> route enabled
-<span class="k">✓</span> login probe <span class="g">200</span>
+<main id="main" class="shell" tabindex="-1">
 
-<span class="g">panel installed</span> <span class="c">· v1.5.9</span>
-url   <span class="y">https://…workers.dev/&lt;secure&gt;/</span>
-user  <span class="y">admin</span>
-pass  <span class="r">• • • • • • • • • • • • • • • • • • • •</span> <span class="c">shown once</span>
-      <span class="c">links stay hidden until you press Reveal</span></div>
-    </div>
-  </div>
+<!-- ── hero ── -->
+<section class="hero" id="top">
+<div>
+<span class="eyebrow"><i></i>Single owner · Cloudflare Workers · Free plan</span>
+<h1>A quiet panel for <em>one</em> person, in your own account.</h1>
+<p class="lede">bve is a personal dashboard that runs as a single Cloudflare Worker. It keeps your share links, client configs and Telegram bot in one place — no build step, no shared service, no account on someone else's server.</p>
+<div class="cta">
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Install with the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn ghost" href="#setup">Read the setup guide</a>
+</div>
+<ul class="chips">
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> One script, one storage namespace</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> Hardened bundles</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> No backup claims, no filler</li>
+</ul>
+</div>
+
+<div class="snip" role="img" aria-label="Example install commands">
+<div class="snip-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>self-setup zip</span></div>
+<pre><span class="d"># 1. unpack the panel zip</span>
+<span class="c">unzip</span> bve-panel-1.5.9.zip
+<span class="d"># 2. install into your own account</span>
+<span class="c">node</span> install.mjs <span class="m">--token</span> &lt;api-token&gt;
+<span class="d"># 3. it prints the address, user and a one-time password</span>
+<span class="g">✓ panel is live</span></pre>
+</div>
 </section>
 
-<!-- FEATURES -->
-<section id="features" class="band" aria-labelledby="feat-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">What you get</p>
-      <h2 id="feat-title">A private panel that behaves like a product.</h2>
-      <p>Everything is generated locally inside your Worker. No converters, no public dashboards, no third-party fonts or beacons.</p>
-    </div>
-    <div class="cards">
-      <article class="card">
-        <div class="ico" aria-hidden="true">🔐</div>
-        <h3>Link vault</h3>
-        <p>Subscription links never render on first paint. Press <strong>Reveal</strong> to show the main link, Xray / sing-box / Clash formats, QR, and the Rescue + Silent variants in the same place.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">⚡</div>
-        <h3>Clean-IP speed test</h3>
-        <p>Scan and time clean IPs from your own browser and network. Your personal ranking is saved and leads every subscription. Depth is capped to stay light on requests.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">🛟</div>
-        <h3>Rescue &amp; Silent</h3>
-        <p>Rescue (🛟) gives maximally compatible fronted :443 configs on a stable path; Silent serves the same configs with anonymous names. Both ride inside the main subscription and can be switched off.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">🛡️</div>
-        <h3>Warp, done locally</h3>
-        <p>One-click registration, WireGuard <span class="inline-code">.conf</span> and an Amnezia variant with editable noise. The private key never travels through Telegram — only the authenticated panel serves it.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">✈️</div>
-        <h3>Telegram bot</h3>
-        <p>Paste a BotFather token once. The <strong>first person to message the bot becomes owner</strong> — no pairing code. Manage links, language and settings from chat; strangers are refused.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">🔄</div>
-        <h3>Updates without SSH</h3>
-        <p>Point the panel at a wizard release channel. Check, apply with a verified SHA-256 bundle hash, or opt into a weekly auto-update cron (Worker installs; off by default).</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">🌍</div>
-        <h3>Nine languages</h3>
-        <p>English, فارسی, العربية, Русский, 中文, Español, Türkçe, Deutsch, Français. Full RTL for Persian and Arabic; one tidy disclosure picker; English default.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">🧢</div>
-        <h3>Opaque by design</h3>
-        <p>Worker, KV and binding names derive from a hash of your account id. Routes live under a per-install random salt, with capability tokens answering a uniform 404.</p>
-      </article>
-      <article class="card">
-        <div class="ico" aria-hidden="true">📦</div>
-        <h3>Offline zips</h3>
-        <p>Two self-setup packages ship the already-hardened bundles plus a standalone Node installer. Re-run to update in place; settings and credentials stay put. No npm install.</p>
-      </article>
-    </div>
-  </div>
+<!-- ── stats ── -->
+<section aria-label="At a glance">
+<div class="stats">
+<div class="stat"><b>≈60s</b><span>wizard install</span></div>
+<div class="stat"><b>43</b><span>configs max</span></div>
+<div class="stat"><b>4</b><span>share variants</span></div>
+<div class="stat"><b>0</b><span>external requests</span></div>
+</div>
 </section>
 
-<!-- INSTALL -->
-<section id="install" aria-labelledby="install-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">Setup</p>
-      <h2 id="install-title">Three ways in. Same hardened panel.</h2>
-      <p>Keep the wizard and every panel in <strong>separate Cloudflare accounts</strong>. Everything runs on the Free plan.</p>
-    </div>
-
-    <div class="tabs" role="tablist" aria-label="Install method">
-      <button class="tab" role="tab" aria-selected="true" aria-controls="tab-wizard" id="t-wizard" type="button">1 · Hosted wizard</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="tab-panel" id="t-panel" type="button">2 · Panel zip</button>
-      <button class="tab" role="tab" aria-selected="false" aria-controls="tab-wz" id="t-wz" type="button">3 · Wizard zip</button>
-    </div>
-
-    <div class="panel" id="tab-wizard" role="tabpanel" aria-labelledby="t-wizard">
-      <div class="two-col">
-        <div>
-          <ol class="steps">
-            <li><h3>Open the wizard</h3><p>Go to <a href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">iv.ivbve.workers.dev</a> (or the prefix-free mirror <a href="https://ivbve.pages.dev/" target="_blank" rel="noopener">ivbve.pages.dev</a>).</p></li>
-            <li><h3>Create a token</h3><p>Cloudflare → My Profile → API Tokens → Create Custom Token. Permissions: <strong>Workers Scripts:Edit</strong> and <strong>Workers KV Storage:Edit</strong>. Account Resources: your own account. The wizard has a one-click link that pre-fills this.</p></li>
-            <li><h3>Pick Worker or Pages, press Install</h3><p>The live terminal checks the token, claims the workers.dev subdomain, creates an opaque KV namespace, seeds fresh secrets, uploads the hardened Worker and probes login with retries.</p></li>
-            <li><h3>Save the one-time output</h3><p>Panel URL, username, password (shown once) and version. Lost the password? Use <strong>Reset password</strong> on the wizard success screen with the same token.</p></li>
-          </ol>
-        </div>
-        <div>
-          <div class="notice"><span class="e" aria-hidden="true">🧭</span><div><strong>Worker or Pages?</strong> Same panel, same config. Worker supports the optional weekly auto-update cron; Pages has no cron triggers, so updates are manual there. The wizard explains this before installing.</div></div>
-          <p class="small" style="margin-top:16px">The wizard never stores visitor tokens. A panel keeps its own token in its KV config so in-panel updates work; remove it any time from Settings → Updates.</p>
-          <div class="term" style="margin-top:16px;transform:none">
-            <div class="term-head"><i></i><i></i><i></i><span>token permissions</span></div>
-            <div class="term-body"><span class="k">Account</span> → Workers Scripts → Edit
-<span class="k">Account</span> → Workers KV Storage → Edit
-<span class="c">Account Resources: your account only</span>
-<span class="c">Pages target also needs Pages:Edit</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel" id="tab-panel" role="tabpanel" aria-labelledby="t-panel" hidden>
-      <ol class="steps">
-        <li><h3>Download the panel package</h3><p>Grab <strong>bve-panel-1.5.9.zip</strong> from the <a href="https://github.com/ILIV007/bve/releases" target="_blank" rel="noopener">Releases page</a> and unpack it. It contains <span class="inline-code">install.mjs</span>, the hardened <span class="inline-code">worker.js</span> and a config template.</p></li>
-        <li><h3>Create the token</h3><p>Same permissions as above: <strong>Workers Scripts:Edit</strong> + <strong>Workers KV Storage:Edit</strong> on your account.</p></li>
-        <li><h3>Run the installer</h3><p>Node.js 18+; no <span class="inline-code">npm install</span> needed.</p>
-          <div class="code"><button class="copy" type="button">Copy</button>node install.mjs --token YOUR_CLOUDFLARE_API_TOKEN</div>
-          <p>Optional flags: <span class="inline-code">--account &lt;id&gt;</span>, <span class="inline-code">--user &lt;name&gt;</span>, <span class="inline-code">--password &lt;14+ chars&gt;</span>, <span class="inline-code">--update-base https://host/rel-xxxxxxxx</span>.</p>
-        </li>
-        <li><h3>Save the credentials</h3><p>The installer prints the panel URL, username and one-time password. Re-running the same command later updates the code in place and keeps every setting and credential.</p></li>
-      </ol>
-    </div>
-
-    <div class="panel" id="tab-wz" role="tabpanel" aria-labelledby="t-wz" hidden>
-      <ol class="steps">
-        <li><h3>Download the wizard package</h3><p><strong>bve-wizard-1.5.9.zip</strong> from <a href="https://github.com/ILIV007/bve/releases" target="_blank" rel="noopener">Releases</a>, unpacked in a <strong>wizard-only</strong> account.</p></li>
-        <li><h3>Token permission</h3><p><strong>Workers Scripts:Edit</strong> only — the wizard has no KV and no cron.</p></li>
-        <li><h3>Run the installer</h3>
-          <div class="code"><button class="copy" type="button">Copy</button>node install.mjs --token YOUR_CLOUDFLARE_API_TOKEN --name wizard</div>
-          <p>Choose <span class="inline-code">--name</span> to set the first URL label: <span class="inline-code">https://&lt;name&gt;.&lt;sub&gt;.workers.dev/</span>. Existing <span class="inline-code">RELEASE_PATH</span> is kept on re-runs so manifest links stay valid.</p>
-        </li>
-        <li><h3>Share your wizard URL</h3><p>Visitors paste their own token and get a fresh hardened panel in their own account. Your wizard never stores their data.</p></li>
-      </ol>
-    </div>
-  </div>
+<!-- ── overview ── -->
+<section class="sec" id="overview">
+<div class="sec-head">
+<span class="kicker">Overview</span>
+<h2>What bve actually is.</h2>
+<p>One Worker script serves a login page, a small dashboard and the share endpoints. Everything else is a deliberate omission. Here is the whole product surface.</p>
+</div>
+<div class="grid3">
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Capability links</h3><p>Every share route carries a random token. A wrong or missing token answers a plain 404 — never a hint about what the route is.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span><h3>Link vault</h3><p>Links stay hidden behind a reveal button, so they are not sitting on the first screen when you open the panel in public.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/></svg></span><h3>Opaque naming</h3><p>Script and namespace names are derived hashes. Nothing in the Cloudflare dashboard spells out what the Worker is.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14.5 16 10"/></svg></span><h3>Free-plan tuned</h3><p>A warm start at module load, hashed passwords and no scheduled work unless you explicitly turn on auto-update.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Two ways in</h3><p>The hosted wizard installs for you in a minute. Or take the zip and run the installer yourself — same Worker, same settings.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4H3v12h18V4Z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></span><h3>Wallet and bot, optional</h3><p>An owner-only Telegram bot can deliver share links on request, and a client config can be generated per panel — both gated to you.</p></article>
+</div>
 </section>
 
-<!-- AFTER INSTALL -->
-<section id="after" class="band" aria-labelledby="after-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">After install</p>
-      <h2 id="after-title">Sixty seconds in the panel.</h2>
-      <p>Open the panel URL and log in. The whole dashboard is keyboard-accessible and mobile-first, with dark and light themes in the same coral palette.</p>
-    </div>
-    <div class="cards">
-      <article class="card"><div class="ico" aria-hidden="true">👁️</div><h3>1 · Reveal the vault</h3><p>The subscriptions card stays closed. Press <strong>Reveal</strong> to show the main link, the four variants (plain, enhanced, ECH, Silent), the Rescue set and format buttons.</p></article>
-      <article class="card"><div class="ico" aria-hidden="true">📡</div><h3>2 · Test clean IPs</h3><p>Go to <strong>Clean IP</strong>, run <strong>Scan</strong>, then <strong>Speed test</strong>. Add your fastest addresses and save — the ranking reorders your subscriptions automatically.</p></article>
-      <article class="card"><div class="ico" aria-hidden="true">🎚️</div><h3>3 · Tune settings</h3><p>Choose <strong>13 / 23 / 33 / 43</strong> configs (default 23). Toggle Rescue (🛟) and Warp (🛡️) — both on by default and scaling 1 / 2 / 3 with the count. Plain ports stay off unless you enable them.</p></article>
-      <article class="card"><div class="ico" aria-hidden="true">🛡️</div><h3>4 · Warp profile</h3><p>Press <strong>Warp</strong> (or <strong>Warp Pro</strong> with custom noise) to create a WireGuard profile. Download the <span class="inline-code">.conf</span> or Amnezia file from the authenticated panel. Auto-provision runs quietly on your first view.</p></article>
-      <article class="card"><div class="ico" aria-hidden="true">✈️</div><h3>5 · Connect Telegram</h3><p>Paste a BotFather token, press <strong>Connect</strong>, then message the bot. The first person in a private chat becomes the owner. The bot manages links and settings; it never receives the Warp private key.</p></article>
-      <article class="card"><div class="ico" aria-hidden="true">⬆️</div><h3>6 · Turn on updates (optional)</h3><p>Paste a Workers-Edit token in <strong>Settings → Updates</strong> and press <strong>Check</strong>. Apply downloads the bundle, enforces the 16 MiB inflation cap and checks its SHA-256 before uploading. Auto-update is a weekly cron, off by default.</p></article>
-    </div>
-  </div>
+<!-- ── setup ── -->
+<section class="sec" id="setup">
+<div class="sec-head">
+<span class="kicker">Setup</span>
+<h2>Three steps, about a minute.</h2>
+<p>Create the token, run either installer, save the password it prints. Re-running updates in place and keeps your settings.</p>
+</div>
+
+<ol class="bigsteps">
+<li class="bstep"><span class="num">1</span><div><h3>Create an API token</h3><p>Open the <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">Cloudflare API tokens</a> page and create one with <b>Workers Scripts · Edit</b>, <b>Workers KV Storage · Edit</b> and <b>Pages · Edit</b>. Give it access to <b>one account only</b>.</p></div></li>
+<li class="bstep"><span class="num">2</span><div><h3>Install</h3><p>Use the wizard for the fastest path, or unpick the zip and run <code>node install.mjs</code> yourself. Both ask for the token you just made.</p></div></li>
+<li class="bstep"><span class="num">3</span><div><h3>Sign in and save the password</h3><p>The installer prints a panel address, a username and a one-time password. Save the password then — it is shown once, and can be changed inside the panel.</p></div></li>
+</ol>
+
+<div class="paths">
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Hosted wizard</h3>
+<p>Nothing to download. The wizard creates the Worker or Pages project in the account you pick and prints the address.</p>
+<pre class="cmd">open  https://iv.ivbve.workers.dev/</pre>
+<span class="meta">no install · works on mobile</span>
+</article>
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg> Self-setup zip</h3>
+<p>Download the panel zip from <a href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Releases</a>, unpack it, and run the installer with your token.</p>
+<pre class="cmd">node install.mjs --token &lt;token&gt;
+node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
+<span class="meta">Node 18+ · zero dependencies</span>
+</article>
+</div>
+
+<div class="paths" style="margin-top:12px">
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/></svg> Wizard self-setup</h3>
+<p>Want your own copy of the wizard on a different account? The wizard zip installs the wizard itself.</p>
+<pre class="cmd">node install.mjs --token &lt;token&gt; --name &lt;script-name&gt;</pre>
+</article>
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8h14"/></svg> Keep accounts separate</h3>
+<p>Golden rule: the wizard lives in one Cloudflare account and every panel lives in another. A problem in one cannot reach the other.</p>
+<span class="meta">see SETUP.md for the full token scope table</span>
+</article>
+</div>
 </section>
 
-<!-- CONFIG -->
-<section id="config" aria-labelledby="config-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">Reference</p>
-      <h2 id="config-title">Defaults that make sense out of the box.</h2>
-      <p>Full tables live in <span class="inline-code">docs/CONFIGURATION.md</span>. Here are the ones you are most likely to touch.</p>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Setting</th><th>Default</th><th>Notes</th></tr></thead>
-        <tbody>
-          <tr><td>Config count</td><td><code>23</code></td><td><code>13</code>, <code>23</code>, <code>33</code>, <code>43</code> — cap 43. Filled by priority, never padded.</td></tr>
-          <tr><td>Rescue / Warp entries</td><td><code>on</code></td><td>Separately toggleable. Both scale: 23→1, 33→2, 43→3.</td></tr>
-          <tr><td>TLS ports</td><td>full ladder</td><td>443, 8443, 2053, 2083, 2087, 2096 — pick any subset; empty means none.</td></tr>
-          <tr><td>Plain ports</td><td><code>off</code></td><td>80, 8080, 8880, 2052, 2082, 2086, 2095 — all off on fresh installs.</td></tr>
-          <tr><td>Remark format</td><td><code>🤿 Bve N · how</code></td><td>Clean IP, transport tag, or <code>ss</code>. Rescue 🛟 and Warp 🛡️ keep their own marks. Silent removes remarks.</td></tr>
-          <tr><td>Private DoH route</td><td><code>off</code></td><td>When enabled it is token-gated and answers 404 otherwise.</td></tr>
-          <tr><td>Egress allow-list</td><td>13 web ports</td><td>Corrupt values fail closed; <code>null</code> opts out.</td></tr>
-          <tr><td>Language</td><td><code>en</code></td><td>Nine locales; choice persists in config. Login page accepts <code>?lang=</code>.</td></tr>
-          <tr><td>Auto-update</td><td><code>off</code></td><td>Worker only. Needs a saved upload token; weekly cron <code>17 4 * * 1</code>.</td></tr>
-          <tr><td>Telegram bot ownership</td><td>first message</td><td>Group/channel chats can never claim; existing owner is never replaced.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+<!-- ── config ── -->
+<section class="sec" id="config">
+<div class="sec-head">
+<span class="kicker">Configuration</span>
+<h2>The settings worth knowing.</h2>
+<p>Everything else lives in the panel UI. These are the ones people change first.</p>
+</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>subCount</td><td>23 (max 43)</td><td>How many client entries a share list carries. Valid values step by ten from 13.</td></tr>
+<tr><td>variants</td><td>plain, enhanced, ech, silent</td><td>Four share profiles. Silent is the low-noise one for networks that react to chattier transports.</td></tr>
+<tr><td>rescueInSub</td><td>true</td><td>Appends a recovery entry to every share list, so one working route survives a bad edit.</td></tr>
+<tr><td>warpEnabled</td><td>true</td><td>Adds a wallet-backed entry. The private key never leaves your panel.</td></tr>
+<tr><td>rescueEnabled</td><td>true</td><td>Toggles the recovery entry on its own.</td></tr>
+<tr><td>frontingDomains</td><td>www.speedtest.net, www.cloudflare.com</td><td>Hostnames used in the transport layer to blend with ordinary traffic.</td></tr>
+<tr><td>autoUpdate</td><td>false</td><td>Only when on does the Worker schedule anything. Off keeps you inside the free request budget.</td></tr>
+<tr><td>dohEnabled</td><td>false</td><td>Optional DNS-over-HTTPS helper. Off by default.</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:12px;font-size:12.5px;color:var(--ink-3)">Full list with allowed values: <a href="https://github.com/ILIV007/bve/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer">docs/CONFIGURATION.md</a></p>
 </section>
 
-<!-- SECURITY -->
-<section id="security" class="band" aria-labelledby="sec-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">Security &amp; limits</p>
-      <h2 id="sec-title">Hardened, measured, and honest about the rest.</h2>
-      <p>The full record — including every residual risk — is in <span class="inline-code">SECURITY-POSTURE.md</span>.</p>
-    </div>
-    <div class="two-col">
-      <div class="panel">
-        <h3>What is protected</h3>
-        <ul class="klist" style="margin-top:14px">
-          <li><strong>Hardened bundles.</strong> Panel and wizard are BLA <code>balanced</code> builds (score 92, token amplification 346.8×). The wizard refuses to embed a plain panel; the release packer refuses stale artifacts against their manifests.</li>
-          <li><strong>Per-install secrets.</strong> Secure path, route salt and tokens, subscription token, JWT secret and protocol keys are generated with a CSPRNG and stored only in your KV.</li>
-          <li><strong>Password storage.</strong> Salted SHA-256 with a 16-byte salt. Legacy PBKDF2 hashes verify once and upgrade on next login, so no install is locked out.</li>
-          <li><strong>Sessions.</strong> HS256 JWT in an <code>HttpOnly; Secure; SameSite=Strict</code> cookie; logout revokes the <code>jti</code> server-side; password change rotates the secret and stale isolates cannot overwrite it.</li>
-          <li><strong>Capability URLs.</strong> Missing or wrong tokens answer the same 404 as unknown paths; comparison is constant-time over digests.</li>
-          <li><strong>Least exposure.</strong> No branded headers, no identifying subscription headers, <code>noindex</code>, no third-party fonts or beacons, body size caps, per-IP limiters.</li>
-        </ul>
-      </div>
-      <div class="panel">
-        <h3>What stays true</h3>
-        <ul class="klist" style="margin-top:14px">
-          <li><strong>Not invisibility.</strong> Hardening raises the cost of automated reverse-engineering; it is not a cloak. Cloudflare acts on account behaviour and reputation, so account hygiene and token secrecy stay yours.</li>
-          <li><strong>Free-plan discipline.</strong> Built for 10 ms CPU/request, 1 s startup, 100k requests/day and 1000 KV writes/day. Auto-update is off by default; cron exists only when you enable it.</li>
-          <li><strong>Client formats need their schemes.</strong> Generated subscription bodies necessarily contain standard URI schemes — they live behind the capability token and never in the UI, remarks or docs.</li>
-          <li><strong>Warp depends on Cloudflare's API.</strong> If <code>api.cloudflareclient.com</code> is unreachable from the Worker, the panel reports it and Rescue keeps working.</li>
-          <li><strong>Account separation.</strong> One wizard account, separate panel account(s). A wizard account should never host a panel.</li>
-          <li><strong>No protocol names in the UI.</strong> The page, remarks, client notes and this site use neutral A/B/C labels — no protocol brand words.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
+<!-- ── faq ── -->
+<section class="sec" id="faq">
+<div class="sec-head">
+<span class="kicker">FAQ</span>
+<h2>Questions people actually ask.</h2>
+</div>
+<div class="faq">
+<details><summary>Where does my API token go?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Into your own Cloudflare account — the installer calls the Cloudflare API once to create the Worker and its namespace, then stores the token in <b>your</b> panel's storage. The hosted wizard keeps nothing: no tokens, no accounts, no logs.</div></details>
+<details><summary>Do I need a paid plan?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. The defaults are picked to sit inside the free limits: one script, one namespace, warm module start, no cron unless auto-update is on. A login costs one read, and a share list is served from the same object.</div></details>
+<details><summary>Can I re-run the installer?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Yes. A second run finds the existing panel, uploads the newer code and keeps your settings, share links and password. From the wizard success screen you can also reset the password in place.</div></details>
+<details><summary>What happens if the panel does not answer?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">The installer probes the login page and retries. If a brand-new script refuses its first upload, it is deleted and recreated once automatically. If it still fails, re-run — nothing is lost.</div></details>
+<details><summary>How do backups work?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">There is no backup button, and the docs do not pretend otherwise. All state is one JSON object named <code>config</code> in your Cloudflare KV namespace; copy it from the dashboard if you want a copy. To migrate, install a fresh panel and overwrite that object.</div></details>
+<details><summary>How do I remove a panel?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Delete the Worker script and its KV namespace in the Cloudflare dashboard. Both names are opaque hashes with no markers, so use the panel address from your install result to find them.</div></details>
+<details><summary>Is the bot required?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. If you set a bot token, the first person who messages the bot becomes the owner — there is no pairing code to copy. It never sends a wallet private key.</div></details>
+<details><summary>How private is it, really?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Honest answer: hardening raises the cost of reading the bundle and removes obvious fingerprints, but Cloudflare still sees your account's traffic and the panel is still reachable at its address. It is a private panel, not an invisible one.</div></details>
+</div>
 </section>
 
-<!-- FAQ -->
-<section id="faq" aria-labelledby="faq-title">
-  <div class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">Questions</p>
-      <h2 id="faq-title">Short answers.</h2>
-    </div>
-    <details>
-      <summary>Which account gets the token — wizard or panel?</summary>
-      <p>Each in its own account. For the hosted wizard, your token is used for that install request only and never stored by the wizard; the panel gets a token saved in its own KV (so in-panel updates work). For the zips, the token goes only to <code>api.cloudflare.com</code>.</p>
-    </details>
-    <details>
-      <summary>Why can't the address be a bare workers.dev hostname?</summary>
-      <p>Cloudflare always routes a Worker at <code>&lt;script&gt;.&lt;account-subdomain&gt;.workers.dev</code>, so a script label is required. bve uses the clean label <code>iv</code> → <code>iv.ivbve.workers.dev</code>. A Pages project with no extra label is available as a prefix-free mirror at <code>ivbve.pages.dev</code>.</p>
-    </details>
-    <details>
-      <summary>Is this really usable on the Cloudflare Free plan?</summary>
-      <p>Yes — it was designed against the Free limits. Login uses salted SHA-256 instead of PBKDF2 on the hot path, crypto paths warm up at startup, auto-Warp is non-blocking, the private DoH route is off by default, plain ports are off, and auto-update (cron) is off unless enabled. Measured bundles: panel ≈ 0.17 MB gzip, wizard ≈ 0.23 MB gzip.</p>
-    </details>
-    <details>
-      <summary>What happens if I lose the panel password or URL?</summary>
-      <p>The URL path is the random secure path printed at install; re-running the installer prints it again from stored config. For the password, the wizard success screen has <strong>Reset password</strong>; zip users re-run <code>install.mjs --password '&lt;new&gt;'</code> to rotate it in place.</p>
-    </details>
-    <details>
-      <summary>Does the Telegram bot expose the panel secrets?</summary>
-      <p>No. The bot authenticates the webhook with a random secret echoed by Telegram, answers only the owner chat, refuses group/channel claims, and never sends the Warp private key. Subscription links stay behind the panel's reveal; the bot is a convenience console for the owner.</p>
-    </details>
-    <details>
-      <summary>How do updates work?</summary>
-      <p>A manifest at <code>&lt;updateBase&gt;/latest.json</code> declares version, bundle path and <code>bundleSha256</code>. The panel downloads the bundle with a 16 MiB inflated cap, verifies the hash, then uploads it to your account with the token from Settings. The wizard sets <code>updateBase</code> automatically; for a zip install pass <code>--update-base</code>. Auto-update is a weekly cron only when enabled and only for Worker installs.</p>
-    </details>
-    <details>
-      <summary>Can I self-host everything without the hosted wizard?</summary>
-      <p>Yes. <strong>bve-wizard-1.5.9.zip</strong> contains the hardened wizard bundle and a standalone installer; <strong>bve-panel-1.5.9.zip</strong> installs a panel directly with no wizard at all. Both are offline and need only Node 18+ and a Cloudflare token.</p>
-    </details>
-  </div>
-</section>
+<!-- ── docs ── -->
+<section class="sec" id="docs">
+<div class="sec-head">
+<span class="kicker">Documentation</span>
+<h2>Everything else, in the repo.</h2>
+<p>These pages ship with the source and stay in step with each release.</p>
+</div>
+<div class="docs">
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/README.md" rel="noopener noreferrer"><h3>README <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>The short tour: what it is, how to install, how it is laid out.</p><span class="mono">README.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/SETUP.md" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token creation, wizard flow, zip flags, first-run settings, updates and troubleshooting.</p><span class="mono">docs/SETUP.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and the free-plan budget table.</p><span class="mono">docs/CONFIGURATION.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer"><h3>Architecture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Routes, auth model, KV schema, wizard flow and the threat model.</p><span class="mono">docs/ARCHITECTURE.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/DEVELOPMENT.md" rel="noopener noreferrer"><h3>Development <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Build, harden, test, pack and release procedure — plus the test map.</p><span class="mono">docs/DEVELOPMENT.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and a SHA-256 list for each release.</p><span class="mono">releases</span></a>
+</div>
 
-<!-- CTA -->
-<section aria-labelledby="cta-title">
-  <div class="wrap">
-    <div class="cta-box">
-      <div>
-        <h2 id="cta-title">Ready when you are.</h2>
-        <p>One token, one minute, one hardened Worker in your own account.</p>
-      </div>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">Install with the wizard ↗</a>
-        <a class="btn btn-ghost" href="https://github.com/ILIV007/bve/releases" target="_blank" rel="noopener">Get the zips</a>
-      </div>
-    </div>
-  </div>
+<div class="callout">
+<div class="txt">
+<h2>Ready when you are.</h2>
+<p>One token, one minute, your own account. The wizard shows you every step in a live log.</p>
+</div>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+</div>
 </section>
 </main>
 
-<div id="docs" class="wrap" style="padding-bottom:40px">
-  <hr class="hr" style="margin-bottom:22px">
-  <p class="small">Documentation in the repository: <a href="https://github.com/ILIV007/bve/blob/main/docs/SETUP.md">SETUP.md</a> · <a href="https://github.com/ILIV007/bve/blob/main/docs/CONFIGURATION.md">CONFIGURATION.md</a> · <a href="https://github.com/ILIV007/bve/blob/main/docs/ARCHITECTURE.md">ARCHITECTURE.md</a> · <a href="https://github.com/ILIV007/bve/blob/main/docs/DEVELOPMENT.md">DEVELOPMENT.md</a> · <a href="https://github.com/ILIV007/bve/blob/main/SECURITY-POSTURE.md">SECURITY-POSTURE.md</a> · <a href="https://github.com/ILIV007/bve/blob/main/CHANGELOG.md">CHANGELOG.md</a></p>
+<footer class="foot"><div class="shell">
+<div class="foot-in">
+<span>bve — a single-owner panel for Cloudflare Workers.</span>
+<nav aria-label="Footer"><a href="#overview">Overview</a><a href="#setup">Setup</a><a href="#faq">FAQ</a><a href="#docs">Docs</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
 </div>
-
-<footer>
-  <div class="wrap">
-    <div>
-      <div class="brand" style="font-size:1rem"><span class="mark" aria-hidden="true" style="width:24px;height:24px;font-size:14px">🪼</span> bve <span class="small" style="font-weight:400">v1.5.9</span></div>
-      <p style="margin:8px 0 0;max-width:48ch">A personal single-user Cloudflare Worker panel. Clean-room build; no code copied from reference projects.</p>
-    </div>
-    <nav aria-label="Footer">
-      <a href="https://github.com/ILIV007/bve" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/ILIV007/bve/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://t.me/ILIVIR3" target="_blank" rel="noopener">@ILIVIR3</a>
-      <a href="https://iv.ivbve.workers.dev/" target="_blank" rel="noopener">Wizard</a>
-    </nav>
-  </div>
-</footer>
+<p>MIT licensed · No analytics, no cookies, no fonts fetched from other hosts · Free-plan friendly by default</p>
+</div></footer>
 
 <script>
-(() => {
-  const root = document.documentElement;
-  const btn = document.getElementById('themeBtn');
-  const icon = document.getElementById('themeIcon');
-  const text = document.getElementById('themeText');
-  const KEY = 'bve-site-theme';
-  function apply(theme) {
-    root.setAttribute('data-theme', theme);
-    const dark = theme === 'dark';
-    icon.textContent = dark ? '☀️' : '🌙';
-    text.textContent = dark ? 'Light' : 'Dark';
-    btn.setAttribute('aria-pressed', String(dark));
-  }
-  let saved = null;
-  try { saved = localStorage.getItem(KEY); } catch {}
-  apply(saved === 'light' || saved === 'dark' ? saved : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
-  btn.addEventListener('click', () => {
-    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    apply(next);
-    try { localStorage.setItem(KEY, next); } catch {}
-  });
-
-  // tabs
-  const tabs = [...document.querySelectorAll('.tab')];
-  const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')));
-  function select(i) {
-    tabs.forEach((t, k) => t.setAttribute('aria-selected', String(k === i)));
-    panels.forEach((p, k) => { p.hidden = k !== i; });
-  }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => select(i));
-    t.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const n = (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-        tabs[n].focus(); select(n);
-      }
-    });
-  });
-
-  // copy buttons
-  document.querySelectorAll('.copy').forEach((b) => {
-    b.addEventListener('click', async () => {
-      const code = b.parentElement;
-      const clone = code.cloneNode(true);
-      clone.querySelectorAll('.copy').forEach((n) => n.remove());
-      const t = clone.textContent.trim();
-      try {
-        await navigator.clipboard.writeText(t);
-        b.textContent = 'Copied';
-        setTimeout(() => { b.textContent = 'Copy'; }, 1400);
-      } catch {
-        b.textContent = 'Select';
-        setTimeout(() => { b.textContent = 'Copy'; }, 1400);
-      }
-    });
+(function(){
+  var r=document.documentElement;
+  var b=document.getElementById('themeBtn');
+  if(!b)return;
+  b.addEventListener('click',function(){
+    var t=r.dataset.theme==='light'?'dark':'light';
+    r.dataset.theme=t; r.style.colorScheme=t;
+    try{localStorage.setItem('bve-theme',t)}catch(e){}
   });
 })();
 </script>
