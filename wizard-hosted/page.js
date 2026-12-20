@@ -30,11 +30,11 @@ const TOKEN_LINK_URL = (() => {
 })();
 const TOKEN_LINK_HREF = TOKEN_LINK_URL.replace(/&/g, '&amp;');
 
-const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>';
-const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg>';
-const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
-const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg>';
-const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>';
+const ARROW = '<span aria-hidden="true">↗</span><svg viewBox="0 0 24 24" aria-hidden="true" class="icon-only"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>';
+const TICK = '<span aria-hidden="true">✓</span><svg viewBox="0 0 24 24" aria-hidden="true" class="icon-only"><path d="m4 12.5 5 5L20 6.5"/></svg>';
+const SUN = '<span aria-hidden="true">☀️</span><svg viewBox="0 0 24 24" aria-hidden="true" class="icon-only"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
+const MOON = '<span aria-hidden="true">🌙</span><svg viewBox="0 0 24 24" aria-hidden="true" class="icon-only"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg>';
+const MARK = '<span aria-hidden="true">🤿</span><svg viewBox="0 0 24 24" aria-hidden="true" class="icon-only"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>';
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b0b0d">
 <title>install wizard</title>
@@ -71,6 +71,7 @@ html{-webkit-text-size-adjust:100%}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 body{margin:0;font-family:var(--font);font-size:16px;line-height:1.6;color:var(--ink);background:var(--bg);background-image:radial-gradient(58% 42% at 50% -6%,var(--glow),transparent 72%);background-repeat:no-repeat;-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
 svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+.icon-only{width:14px;height:14px;opacity:.55;pointer-events:none;margin-left:2px;vertical-align:middle}
 a{color:var(--accent);text-decoration:none}
 h1,h2,h3{margin:0;letter-spacing:-.022em;line-height:1.2}
 p{margin:0}
@@ -83,12 +84,8 @@ p{margin:0}
 /* backdrop — fixed, decorative only, no images to load */
 .bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .bg>*{position:absolute;display:block}
-.bg .g{border-radius:50%}
-.bg .g1{top:-46vmax;left:50%;width:124vmax;height:104vmax;transform:translate3d(-50%,0,0);background:radial-gradient(closest-side,var(--glow-1),transparent 72%);animation:bgDrift1 28s ease-in-out infinite alternate;will-change:transform}
-.bg .g2{top:-22vmax;right:-38vmax;width:86vmax;height:86vmax;background:radial-gradient(closest-side,var(--glow-2),transparent 72%);animation:bgDrift2 36s ease-in-out infinite alternate;will-change:transform}
-.bg .g3{bottom:-46vmax;left:-34vmax;width:80vmax;height:80vmax;background:radial-gradient(closest-side,var(--glow-3),transparent 72%);animation:bgDrift3 44s ease-in-out infinite alternate;will-change:transform}
-.bg .dots{inset:-30px;background-image:radial-gradient(circle,var(--dot) 1.1px,transparent 1.6px);background-size:26px 26px;opacity:1;-webkit-mask-image:radial-gradient(ellipse 82% 64% at 50% 18%,#000 4%,transparent 78%);mask-image:radial-gradient(ellipse 82% 64% at 50% 18%,#000 4%,transparent 78%);animation:bgDots 42s linear infinite;will-change:transform}
-.bg .dots2{inset:-110px;background-image:radial-gradient(circle,var(--dot-acc) 1.7px,transparent 2.3px);background-size:104px 104px;background-position:11px 17px;opacity:.85;-webkit-mask-image:radial-gradient(ellipse 66% 50% at 50% 12%,#000 0%,transparent 66%);mask-image:radial-gradient(ellipse 66% 50% at 50% 12%,#000 0%,transparent 66%);animation:bgDotsAcc 78s linear infinite;will-change:transform}
+.bg .dots{inset:-20px;background-image:radial-gradient(circle,var(--dot) 1.4px,transparent 2px);background-size:22px 22px;opacity:1;-webkit-mask-image:radial-gradient(ellipse 70% 55% at 50% 14%,#000 6%,transparent 80%);mask-image:radial-gradient(ellipse 70% 55% at 50% 14%,#000 6%,transparent 80%);animation:bgDots 34s linear infinite;will-change:transform}
+.bg .dots2{inset:-80px;background-image:radial-gradient(circle,var(--dot-acc) 2px,transparent 2.8px);background-size:72px 72px;background-position:9px 13px;opacity:.9;-webkit-mask-image:radial-gradient(ellipse 60% 45% at 50% 10%,#000 2%,transparent 70%);mask-image:radial-gradient(ellipse 60% 45% at 50% 10%,#000 2%,transparent 70%);animation:bgDotsAcc 60s linear infinite reverse;will-change:transform}
 @keyframes bgDots{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-26px,0)}}
 @keyframes bgDotsAcc{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-104px,0)}}
 .bg .rings{left:50%;top:-44vmax;width:140vmax;height:140vmax;transform:translateX(-50%);color:var(--accent);opacity:var(--ring-op);animation:bgSpin 140s linear infinite;will-change:transform}
@@ -98,7 +95,7 @@ p{margin:0}
 @keyframes bgDrift2{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-7vmax,5vmax,0) scale(1.1)}}
 @keyframes bgDrift3{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vmax,-4vmax,0) scale(1.08)}}
 @keyframes bgSpin{from{transform:translateX(-50%) rotate(0deg)}to{transform:translateX(-50%) rotate(360deg)}}
-@media(max-width:720px){.bg .rings{animation:none}.bg .g1,.bg .dots2{animation:none}}
+@media(max-width:720px){.bg .rings{animation:none}.bg .dots2{animation:none}}
 @media(prefers-reduced-motion:reduce){.bg .g,.bg .rings{animation:none!important}}
 
 /* header */
@@ -108,11 +105,13 @@ header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .hlink{margin-left:auto;display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 13px;font-size:12.5px;font-weight:700;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);border-radius:999px;background:color-mix(in srgb,var(--accent) 10%,transparent);transition:background .16s,border-color .16s}
 .hlink:hover{text-decoration:none;background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent)}
 .hlink svg{width:13px;height:13px;flex:none}
+.hlink svg.icon-only{width:11px;height:11px;opacity:.6}
 @media(max-width:400px){.hlink{padding:0 10px;font-size:12px}}
 .ver{font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:999px;padding:1px 7px}
 .theme{margin-left:8px;width:38px;height:38px;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--ink-2);cursor:pointer;padding:0;transition:color .16s,border-color .16s}
 .theme:hover{color:var(--accent);border-color:var(--accent)}
 .theme svg{width:17px;height:17px}
+.theme svg.icon-only{width:14px;height:14px;opacity:.6}
 html[data-theme="light"] .i-moon{display:none}
 html[data-theme="dark"] .i-sun{display:none}
 
@@ -208,13 +207,14 @@ html[data-theme="light"] .term{background:#14141a}
 .footlink{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:0 14px;font-size:12.5px;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);transition:border-color .16s,color .16s}
 .footlink:hover{text-decoration:none;color:var(--accent);border-color:var(--accent)}
 .footlink svg{width:13px;height:13px;flex:none}
+.footlink svg.icon-only{width:11px;height:11px;opacity:.6}
 
 @media(max-width:560px){
  .wrap{padding:22px 15px 44px}
  .grid2{grid-template-columns:1fr}
  .card{padding:17px}
 }
-</style></head><body><div class="bg" aria-hidden="true"><i class="g g1"></i><i class="g g2"></i><i class="g g3"></i><i class="dots"></i><i class="dots2"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
+</style></head><body><div class="bg" aria-hidden="true"><i class="dots"></i><i class="dots2"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
 <header>
 <span class="mark">${MARK}</span>
 <span class="name">install wizard <span class="ver">v${VERSION}</span></span>
