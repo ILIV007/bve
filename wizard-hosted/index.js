@@ -66,7 +66,7 @@ function json(obj, status = 200) {
 //   - Per-IP in-memory rate limit, keyed on CF-Connecting-IP (the
 //     header Cloudflare itself sets; X-Forwarded-For is never
 //     honored, so the limit is not spoofable by header rotation).
-//     Limits per 60 s window, per IP: verify 10, install 3,
+//     Limits per 60 s window, per IP: verify 10, install 2,
 //     reset-password 5. A legitimate install is one verify + one
 //     install (+ at most one reset), so normal use never trips them;
 //     a retry after a dropped connection is 1–2 extra installs.

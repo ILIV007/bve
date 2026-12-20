@@ -191,7 +191,7 @@ Requirements: Node.js 18+ (dev scripts use Node 20+ features where available) an
 
 ## Docs
 
-- [`docs/SETUP.md`](docs/SETUP.md) — complete setup guide (hosted wizard, zips, updates, bot, backup)
+- [`docs/SETUP.md`](docs/SETUP.md) — complete setup guide (hosted wizard, zips, updates, bot)
 - [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) — every setting, default and allowed value
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — routes, auth model, KV schema, wizard flow
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — build, harden, test and release procedure

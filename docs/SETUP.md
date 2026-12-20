@@ -1,7 +1,7 @@
 # Setup guide
 
 This guide covers every supported way to install **bve 1.5.9**, plus first-run use, updates,
-Telegram, backups and troubleshooting. For a one-page tour see the [README](../README.md).
+Telegram and troubleshooting. For a one-page tour see the [README](../README.md).
 
 > **Golden rule:** keep the **wizard** and every **panel** in **separate Cloudflare accounts**.
 > A wizard account should never host a panel. Panels are per-person; the wizard only installs.

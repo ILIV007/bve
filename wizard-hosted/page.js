@@ -31,7 +31,7 @@ const TOKEN_LINK_URL = (() => {
 const TOKEN_LINK_HREF = TOKEN_LINK_URL.replace(/&/g, '&amp;');
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#f5654a">
-<title>bve · install wizard</title>
+<title>install wizard</title>
 <meta name="description" content="Install a personal Cloudflare Worker panel into your own account — Worker or Pages, about a minute.">
 <script>(function(){var r=document.documentElement;var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;var b=document.querySelector('[data-theme-toggle]');if(b)b.textContent=t==='light'?'☀️':'🌙';r.style.setProperty('--accent-swatch',t==='light'?'#b23a28':'#f5654a');})()</script>
 <style>
@@ -91,9 +91,6 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .steps li.on .n{border-color:var(--oc-accent);color:var(--oc-accent);background:color-mix(in srgb,var(--oc-accent) 12%,transparent)}
 .steps li.done{color:var(--oc-text-2)}
 .steps li.done .n{background:var(--oc-bg-surface);border-color:var(--oc-ok);color:var(--oc-ok)}
-.progress{height:3px;background:var(--oc-border);border-radius:999px;overflow:hidden;margin:8px 0 24px}
-.progress i{display:block;height:100%;width:0%;background:var(--oc-accent);border-radius:999px;transition:width .35s cubic-bezier(.2,1,.3,1)}
-
 /* cards */
 .card{background:var(--oc-bg-surface);border:1px solid var(--oc-border);border-radius:var(--oc-radius);padding:24px;margin:0 0 20px;box-shadow:var(--oc-shadow)}
 .card h2{margin:0 0 12px;font-size:17px;font-weight:700;color:var(--oc-text);letter-spacing:-.01em}
@@ -182,7 +179,7 @@ button.secondary:hover{border-color:var(--oc-accent);color:var(--oc-accent)}
 .result .row{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 </style></head><body><div class="wrap">
 <header>
-<a class="brand" href="#" aria-label="bve home"><span class="mark">🤿</span><div class="name">bve <span class="ver">wizard · v${VERSION}</span></div></a>
+<a class="brand" href="#" aria-label="install wizard"><span class="mark">🤿</span><div class="name">install wizard <span class="ver">v${VERSION}</span></div></a>
 <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme" title="Switch theme">🌙</button>
 </header>
 
@@ -311,7 +308,6 @@ $('verifyBtn').onclick = async () => {
     return;
   }
   showTerm();
-  setProgress(false);
   $('verifyBtn').disabled = true;
   tline('$ verify-token', 'cmd');
   busy(true);

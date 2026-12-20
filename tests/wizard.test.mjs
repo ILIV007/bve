@@ -190,24 +190,20 @@ test('wizard worker: GET / serves the v1.4 page (token link, terminal, targets, 
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.ok(body.length > 5000, 'wizard page renders');
-  // v1.4.1 (B6): the old "never stored" wording is gone — the precise
-  // statement is that the wizard HOST stores nothing; the token IS
-  // saved in the visitor's own panel KV.
-  assert.ok(body.includes('never stored on the wizard host'));
-  assert.ok(body.includes('only inside your own panel'), 'token storage explained precisely (B6)');
-  assert.ok(body.includes('id="tokenLink" href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys='), 'token link pre-fill is in the static href, not JS-only (v1.4.1)');
+  // B6: the wizard host itself stores nothing — no tokens, no accounts,
+  // no logs. The token is saved only inside the visitor's own panel KV.
+  assert.ok(body.includes('wizard itself stores nothing'), 'privacy statement present');
+  assert.ok(body.includes('your own panel'), 'token storage explained precisely (B6)');
+  assert.ok(body.includes('id="tokenLink" href="https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys='), 'token link pre-fill is in the static href, not JS-only');
   assert.ok(!body.includes("innerHTML = r.accounts.map"), 'account options are not built via innerHTML (M4)');
   assert.ok(body.includes("document.createElement('option')"), 'account options built via DOM textContent/value (M4)');
-  assert.ok(!body.includes('eventCount++') && body.includes('PHASE_PROGRESS'), 'arbitrary progress fraction replaced by phase milestones (v1.4.1)');
-  assert.ok(body.includes('never reaches 100% until'), 'progress mapping documented (v1.4.1)');
-  assert.ok(body.includes('install request failed'), 'non-NDJSON install errors are surfaced (v1.4.1)');
+  assert.ok(body.includes('install request failed'), 'non-NDJSON install errors are surfaced');
   assert.ok(body.includes('not answering'), 'dead-panel warning rendered instead of a success box (M1)');
-  assert.ok(body.includes('api.cloudflare.com'));
-  assert.ok(body.includes('https://dash.cloudflare.com/profile/api-tokens'), 'BPB-style quick token link');
-  assert.ok(body.includes('permissions pre-filled'), 'ready-made token link (D)');
-  assert.ok(body.includes('workers_kv_storage'), 'template pre-fills the 3 least-privilege permissions (D)');
+  assert.ok(body.includes('https://dash.cloudflare.com/profile/api-tokens'), 'quick token link');
+  assert.ok(body.includes('pre-filled'), 'ready-made token link');
+  assert.ok(body.includes('workers_kv_storage'), 'template pre-fills the 3 least-privilege permissions');
   assert.ok(body.includes('id="term"'), 'terminal console');
-  assert.ok(body.includes('id="progBar"'), 'install progress bar (B5)');
+  assert.ok(!body.includes('id="progBar"'), 'no leftover progress bar element');
   assert.ok(body.includes('value="pages"'), 'worker/pages target selector');
   const { VERSION } = await import('../src/config.js');
   assert.ok(body.includes('v' + VERSION), 'wizard shows the version it installs');

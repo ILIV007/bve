@@ -93,12 +93,13 @@ leaves your account except in that authenticated download.
 
 ---
 
-## Backup, migration and reset
+## Migration and reset
 
-- **Backup:** KV `config` JSON contains all settings and secrets; copy it from the
-  Cloudflare dashboard (Workers → KV → your namespace → `config`) or via API. Store privately.
-- **Migrate to a new account:** install a fresh panel, then overwrite its KV `config` with the
-  backup (keeping the new `deploy` object if you want self-update to upload into the new
+- **Panel state:** all settings and secrets live in one KV object (`config`). To back up,
+  copy this JSON manually from the Cloudflare dashboard (Workers → KV → your namespace → `config`)
+  or via API; store it privately. The panel has **no backup/restore UI or API**.
+- **Migrate to a new account:** install a fresh panel, then overwrite its KV `config` with your
+  saved JSON (keeping the new `deploy` object if you want self-update to upload into the new
   account) and reload the panel.
 - **Forgot password:** wizard users use **Reset password** on the wizard success screen (same
   account + token); zip users re-run `install.mjs --password '<new>'`; or edit
