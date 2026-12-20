@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b0b0d">
+<title>Setup · bve v1.5.9</title>
+<meta name="description" content="Create a scoped Cloudflare API token and install bve with the hosted wizard or the self-setup zip. Update, reset, troubleshoot.">
+<meta property="og:title" content="Setup — bve">
+<meta property="og:description" content="Create a scoped Cloudflare API token and install bve with the hosted wizard or the self-setup zip. Update, reset, troubleshoot.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0b0d'/%3E%3Cpath d='M12 5 4.5 9l7.5 4 7.5-4L12 5Z' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m4.5 13 7.5 4 7.5-4' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+<script>
+(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top"><div class="top-in">
+<a class="brand" href="index.html"><span class="mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>bve <span class="tag-v">v1.5.9</span></a>
+<nav class="nav" aria-label="Pages">
+<a href="index.html">Overview</a>
+<a class="on" aria-current="page" href="setup.html">Setup</a>
+<a href="config.html">Config</a>
+<a href="faq.html">FAQ</a>
+<a href="docs.html">Docs</a>
+<button type="button" class="icon-btn" id="themeBtn" aria-label="Switch colour theme" title="Switch theme">
+<span class="i-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg></span>
+<span class="i-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
+</button>
+</nav>
+</div></header>
+<main id="main" class="shell" tabindex="-1">
+<header class="phead">
+<div class="crumb"><a href="index.html">Home</a><span>/</span>Setup</div>
+<span class="kicker">Setup guide</span>
+<h1>Install in about a minute.</h1>
+<p class="lede">Three steps: make a token, run either installer, save the password it prints. Re-running an installer updates in place and keeps every setting.</p>
+<nav class="subnav" aria-label="On this page" style="margin-top:22px"><a href="#token">1 · Token</a><a href="#wizard">Wizard</a><a href="#zip">Panel zip</a><a href="#wizardzip">Wizard zip</a><a href="#accounts">Accounts</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a></nav>
+</header>
+
+<section class="block" id="token">
+<h2>Create the API token</h2>
+<p class="sub">The installer talks to the Cloudflare API with a token you create. It only ever needs three permissions, and it should be scoped to a single account.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Permission</th><th>Level</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Workers Scripts</td><td>Edit</td><td>Upload the panel script and read its settings</td></tr>
+<tr><td>Workers KV Storage</td><td>Edit</td><td>Create the single namespace that stores your config</td></tr>
+<tr><td>Pages</td><td>Edit</td><td>Only if you pick a Pages project instead of a Worker</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p style="margin-top:14px">Open <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">dash.cloudflare.com/profile/api-tokens</a>, choose <b>Create Token</b> → <b>Custom token</b>, add the three permissions above and set <b>Account Resources</b> to the one account you want the panel in. Copy the token — it is shown once.</p>
+<div class="tip"><b>Free plan works.</b> Nothing in the install needs a paid subscription or a custom domain.</div>
+</div>
+</section>
+
+<section class="block" id="wizard">
+<h2>Path A — hosted wizard</h2>
+<p class="sub">Nothing to download. The wizard verifies your token, lists the accounts it can see, and creates the Worker (or Pages project) for you.</p>
+<div class="paths">
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
+<p>Paste the token, pick the account, choose Worker or Pages, and set the panel username and password. The live log shows each step as it runs.</p>
+<pre class="cmd">https://iv.ivbve.workers.dev/</pre>
+<span class="meta">no install · works on mobile</span>
+</article>
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
+<p>One Worker script with an opaque name, one KV namespace, and a seeded config. You get back the panel address, the admin username and a one-time password.</p>
+<span class="meta">worker or pages · same panel either way</span>
+</article>
+</div>
+<div class="prose" style="margin-top:16px">
+<ol>
+<li>Open the wizard and paste the token. <b>Verify token</b> lists the accounts it can reach.</li>
+<li>Pick one account, choose <b>Worker</b> or <b>Pages</b>, and type the admin username and password you want.</li>
+<li>Press <b>Install panel</b>. Wait for the log to reach the result card — it prints the address and saves nothing on the wizard side.</li>
+<li>Open the address, sign in, and keep the password somewhere safe. It can be changed later inside the panel.</li>
+</ol>
+</div>
+</section>
+
+<section class="block" id="zip">
+<h2>Path B — self-setup zip</h2>
+<p class="sub">Prefer to see the code? Download the panel zip from <a href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Releases</a>, unpack it, and run the installer with Node 18 or newer. No dependencies to npm install.</p>
+<div class="prose">
+<pre class="cmd">unzip bve-panel-1.5.9.zip
+cd bve-panel-1.5.9
+node install.mjs --token &lt;api-token&gt;</pre>
+<p>Flags the installer accepts:</p>
+</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>--token</td><td>Your Cloudflare API token (required unless already supplied in the environment)</td></tr>
+<tr><td>--account</td><td>Account id to install into, when the token can see more than one</td></tr>
+<tr><td>--user</td><td>Admin username for the panel login (default <code>admin</code>)</td></tr>
+<tr><td>--password</td><td>Admin password. Omit it and the installer generates a strong one and prints it once</td></tr>
+<tr><td>--update-base</td><td>Release prefix the installed panel should check for updates against</td></tr>
+<tr><td>--help</td><td>Print the usage summary</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px">
+<p>The installer writes <code>config.template.json</code> next to itself with the non-secret shape of the config, uploads the hardened bundle and probes the login page until it answers.</p>
+</div>
+</section>
+
+<section class="block" id="wizardzip">
+<h2>Path C — your own wizard</h2>
+<p class="sub">You can install the wizard itself into another account. Useful if the public one is unreachable from where you are, or you want a private entry point.</p>
+<div class="prose">
+<pre class="cmd">unzip bve-wizard-1.5.9.zip
+cd bve-wizard-1.5.9
+node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
+</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>--name</td><td>Script name for the wizard Worker (pick something neutral)</td></tr>
+<tr><td>--release-path</td><td>Opaque prefix for the release artifacts the panels check for updates</td></tr>
+<tr><td>--account</td><td>Account id, when the token sees more than one</td></tr>
+<tr><td>--token</td><td>Your Cloudflare API token</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="accounts">
+<h2>Keep the accounts separate</h2>
+<p class="sub">The one rule worth writing down.</p>
+<div class="prose">
+<p>Run the wizard in one Cloudflare account and every panel in a different account. A mistake, a leaked token or a complaint against one cannot then reach the other. Both are free accounts; there is no reason to share one.</p>
+<p>If you install with the zip, this is only a convention — the installer will happily put both in the same account. Follow it anyway.</p>
+<div class="tip"><b>One panel per account.</b> Names are opaque hashes, and the installer expects one panel per account. Need a second panel? Use a second account.</div>
+</div>
+</section>
+
+<section class="block" id="updates">
+<h2>Updates and passwords</h2>
+<p class="sub">Re-running any installer is safe.</p>
+<div class="prose">
+<ul>
+<li><b>Updating:</b> run the wizard or the zip installer again against the same account. It finds the existing script, uploads the newer bundle and keeps your settings, share links and password.</li>
+<li><b>Changing the password:</b> do it inside the panel, or use the wizard's <b>reset password</b> action for a panel in the same account.</li>
+<li><b>Automatic updates:</b> off by default. Turning <code>autoUpdate</code> on is what schedules anything; while it is off the Worker runs no cron at all.</li>
+<li><b>Rolling back:</b> download the previous release, unpack it and run the same installer. Version is stored in the config, so the printed version updates on the next install.</li>
+</ul>
+</div>
+</section>
+
+<section class="block" id="trouble">
+<h2>Troubleshooting</h2>
+<p class="sub">The four things that actually go wrong.</p>
+<div class="faq">
+<details><summary>A brand-new script's first upload returned an error<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Cloudflare sometimes rejects the very first upload of a brand-new script name. The installer deletes the empty script and tries once more. If it still fails, just run it again — the second run is a normal update.</div></details>
+<details><summary>The installer says the panel is not answering<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A new users.dev name can take a few seconds to resolve on some networks. The installer retries the probe. If it gives up, open the printed address in a browser; if that works, nothing is wrong.</div></details>
+<details><summary>The token is rejected with "unauthorized"<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Check the three permissions are set to Edit and that Account Resources covers the account you picked. Tokens copied with trailing spaces fail too; paste again cleanly.</div></details>
+<details><summary>The address opens a 404<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A panel only answers under its secure path; the root of the Worker has nothing to show. Use the full address from the result card, including the random path segment.</div></details>
+</div>
+</section>
+
+<div class="callout">
+<div class="txt">
+<h2>Token ready?</h2>
+<p>The installer walks you through the account pick and prints the address when it is done.</p>
+</div>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+</div>
+</main>
+
+<footer class="foot"><div class="shell">
+<div class="foot-in">
+<span>bve — a single-owner panel for Cloudflare Workers.</span>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
+</div>
+<p>MIT licensed · No analytics, no cookies, no fonts fetched from other hosts · Free-plan friendly by default</p>
+</div></footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

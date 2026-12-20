@@ -47,6 +47,8 @@ export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
  --accent:#f5654a;--accent-2:#f6a94a;--accent-ink:#12060a;
  --ok:#4fc8ae;--warn:#e8b23f;--bad:#f0654d;
  --line:#26262f;--line-2:#3a3a46;--ring:#f5654a80;--glow:rgba(245,101,74,.14);
+ --glow-1:rgba(245,101,74,.24);--glow-2:rgba(246,169,74,.14);--glow-3:rgba(79,200,174,.10);
+ --grid-op:.5;--ring-op:.13;
  --r:12px;--r-sm:9px;
  --sh:0 1px 0 rgba(255,255,255,.04) inset,0 20px 50px -34px rgba(0,0,0,.9);
  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -58,6 +60,8 @@ html[data-theme="light"]{color-scheme:light;
  --accent:#b23a28;--accent-2:#a35708;--accent-ink:#fff;
  --ok:#0c6255;--warn:#8a5a00;--bad:#a72c12;
  --line:#e2dad2;--line-2:#cdc3b8;--ring:#b23a2859;--glow:rgba(178,58,40,.10);
+ --glow-1:rgba(178,58,40,.17);--glow-2:rgba(163,87,8,.13);--glow-3:rgba(12,98,85,.09);
+ --grid-op:.62;--ring-op:.11;
  --sh:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -34px rgba(30,18,10,.45);
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -72,14 +76,36 @@ p{margin:0}
 ::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
 
 /* centred column */
-.wrap{max-width:560px;margin:0 auto;padding:30px 18px 52px}
+.wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:30px 18px 52px}
+
+/* backdrop — fixed, decorative only, no images to load */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg>*{position:absolute;display:block}
+.bg .g{border-radius:50%}
+.bg .g1{top:-46vmax;left:50%;width:124vmax;height:104vmax;transform:translate3d(-50%,0,0);background:radial-gradient(closest-side,var(--glow-1),transparent 72%);animation:bgDrift1 28s ease-in-out infinite alternate;will-change:transform}
+.bg .g2{top:-22vmax;right:-38vmax;width:86vmax;height:86vmax;background:radial-gradient(closest-side,var(--glow-2),transparent 72%);animation:bgDrift2 36s ease-in-out infinite alternate;will-change:transform}
+.bg .g3{bottom:-46vmax;left:-34vmax;width:80vmax;height:80vmax;background:radial-gradient(closest-side,var(--glow-3),transparent 72%);animation:bgDrift3 44s ease-in-out infinite alternate;will-change:transform}
+.bg .grid{inset:-1px;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:58px 58px;opacity:var(--grid-op);-webkit-mask-image:radial-gradient(ellipse 82% 62% at 50% 24%,#000 6%,transparent 74%);mask-image:radial-gradient(ellipse 82% 62% at 50% 24%,#000 6%,transparent 74%)}
+.bg .rings{left:50%;top:-44vmax;width:140vmax;height:140vmax;transform:translateX(-50%);color:var(--accent);opacity:var(--ring-op);animation:bgSpin 140s linear infinite;will-change:transform}
+.bg .rings svg{stroke-width:1}
+.bg .vig{inset:0;background:linear-gradient(to bottom,transparent 44%,var(--bg) 96%)}
+@keyframes bgDrift1{from{transform:translate3d(-50%,0,0) scale(1)}to{transform:translate3d(-47%,4vmax,0) scale(1.1)}}
+@keyframes bgDrift2{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-7vmax,5vmax,0) scale(1.1)}}
+@keyframes bgDrift3{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vmax,-4vmax,0) scale(1.08)}}
+@keyframes bgSpin{from{transform:translateX(-50%) rotate(0deg)}to{transform:translateX(-50%) rotate(360deg)}}
+@media(max-width:720px){.bg .rings{animation:none}.bg .g1{animation:none}}
+@media(prefers-reduced-motion:reduce){.bg .g,.bg .rings{animation:none!important}}
 
 /* header */
 header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .mark{width:28px;height:28px;color:var(--accent);flex:none}
 .name{display:flex;align-items:baseline;gap:7px;font-weight:700;font-size:15px;letter-spacing:-.02em}
+.hlink{margin-left:auto;display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 13px;font-size:12.5px;font-weight:700;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);border-radius:999px;background:color-mix(in srgb,var(--accent) 10%,transparent);transition:background .16s,border-color .16s}
+.hlink:hover{text-decoration:none;background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent)}
+.hlink svg{width:13px;height:13px;flex:none}
+@media(max-width:400px){.hlink{padding:0 10px;font-size:12px}}
 .ver{font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:999px;padding:1px 7px}
-.theme{margin-left:auto;width:38px;height:38px;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--ink-2);cursor:pointer;padding:0;transition:color .16s,border-color .16s}
+.theme{margin-left:8px;width:38px;height:38px;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--ink-2);cursor:pointer;padding:0;transition:color .16s,border-color .16s}
 .theme:hover{color:var(--accent);border-color:var(--accent)}
 .theme svg{width:17px;height:17px}
 html[data-theme="light"] .i-moon{display:none}
@@ -174,16 +200,20 @@ html[data-theme="light"] .term{background:#14141a}
 .copy:hover{color:var(--accent);border-color:var(--accent)}
 
 .foot{margin-top:22px;font-size:11.5px;color:var(--ink-3);line-height:1.7}
+.footlink{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:0 14px;font-size:12.5px;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);transition:border-color .16s,color .16s}
+.footlink:hover{text-decoration:none;color:var(--accent);border-color:var(--accent)}
+.footlink svg{width:13px;height:13px;flex:none}
 
 @media(max-width:560px){
  .wrap{padding:22px 15px 44px}
  .grid2{grid-template-columns:1fr}
  .card{padding:17px}
 }
-</style></head><body><div class="wrap">
+</style></head><body><div class="bg" aria-hidden="true"><i class="g g1"></i><i class="g g2"></i><i class="g g3"></i><i class="grid"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
 <header>
 <span class="mark">${MARK}</span>
 <span class="name">install wizard <span class="ver">v${VERSION}</span></span>
+<a class="hlink" href="/docs" target="_blank" rel="noopener noreferrer">Docs &amp; guides${ARROW}</a>
 <button type="button" class="theme" data-theme-toggle aria-label="Switch colour theme" title="Switch theme">
 <span class="i-moon">${MOON}</span><span class="i-sun">${SUN}</span>
 </button>
@@ -242,7 +272,7 @@ html[data-theme="light"] .term{background:#14141a}
 <div id="result" aria-live="polite"></div>
 </div>
 
-<p class="foot">Personal panel · The wizard itself stores nothing — no tokens, no accounts, no logs. Your token is saved only in your own panel's storage, in your own account.<br><a href="/docs" target="_blank" rel="noopener noreferrer">More info, tutorials and docs</a></p>
+<p class="foot">Personal panel · The wizard itself stores nothing — no tokens, no accounts, no logs. Your token is saved only in your own panel's storage, in your own account.<br><a class="footlink" href="/docs" target="_blank" rel="noopener noreferrer">Guides, FAQ &amp; docs${ARROW}</a></p>
 </div><script>
 (function(){var r=document.documentElement;var b=document.querySelector('[data-theme-toggle]');if(!b)return;
 b.addEventListener('click',function(){var t=r.dataset.theme==='light'?'dark':'light';r.dataset.theme=t;r.style.colorScheme=t;try{localStorage.setItem('w-theme',t)}catch(e){}});})();

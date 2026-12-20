@@ -1,0 +1,553 @@
+// Generates the multi-page GitHub Pages site from one shared shell.
+// Run: node scripts/build-pages.mjs   (outputs docs/{setup,config,faq,docs}.html)
+import { writeFileSync } from 'node:fs';
+
+const V = '1.5.9';
+const WIZ = 'https://iv.ivbve.workers.dev/';
+const REPO = 'https://github.com/ILIV007/bve';
+
+const HEAD = (title, desc) => `<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b0b0d">
+<title>${title} · bve v${V}</title>
+<meta name="description" content="${desc}">
+<meta property="og:title" content="${title} — bve">
+<meta property="og:description" content="${desc}">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0b0d'/%3E%3Cpath d='M12 5 4.5 9l7.5 4 7.5-4L12 5Z' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m4.5 13 7.5 4 7.5-4' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+<script>
+(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+`;
+
+const NAV = (active) => `
+<header class="top"><div class="top-in">
+<a class="brand" href="index.html"><span class="mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>bve <span class="tag-v">v${V}</span></a>
+<nav class="nav" aria-label="Pages">
+<a${active === 'index' ? ' class="on" aria-current="page"' : ''} href="index.html">Overview</a>
+<a${active === 'setup' ? ' class="on" aria-current="page"' : ''} href="setup.html">Setup</a>
+<a${active === 'config' ? ' class="on" aria-current="page"' : ''} href="config.html">Config</a>
+<a${active === 'faq' ? ' class="on" aria-current="page"' : ''} href="faq.html">FAQ</a>
+<a${active === 'docs' ? ' class="on" aria-current="page"' : ''} href="docs.html">Docs</a>
+<button type="button" class="icon-btn" id="themeBtn" aria-label="Switch colour theme" title="Switch theme">
+<span class="i-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg></span>
+<span class="i-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
+</button>
+</nav>
+</div></header>
+`;
+
+const FOOT = `
+<footer class="foot"><div class="shell">
+<div class="foot-in">
+<span>bve — a single-owner panel for Cloudflare Workers.</span>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="${REPO}" rel="noopener noreferrer">GitHub</a></nav>
+</div>
+<p>MIT licensed · No analytics, no cookies, no fonts fetched from other hosts · Free-plan friendly by default</p>
+</div></footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
+`;
+
+const CRUMB = (label) => `<div class="crumb"><a href="index.html">Home</a><span>/</span>${label}</div>`;
+
+const page = ({ active, file, title, desc, crumb, kicker, h1, lede, subnav, body }) => {
+  writeFileSync(
+    `docs/${file}`,
+    HEAD(title, desc) +
+      NAV(active) +
+      `<main id="main" class="shell" tabindex="-1">
+<header class="phead">
+${CRUMB(crumb)}
+<span class="kicker">${kicker}</span>
+<h1>${h1}</h1>
+<p class="lede">${lede}</p>
+${subnav ? `<nav class="subnav" aria-label="On this page" style="margin-top:22px">${subnav}</nav>` : ''}
+</header>
+${body}
+</main>
+${FOOT}`
+  );
+  console.log('wrote docs/' + file);
+};
+
+/* ───────────────────────── setup.html ───────────────────────── */
+page({
+  active: 'setup',
+  file: 'setup.html',
+  title: 'Setup',
+  desc: 'Create a scoped Cloudflare API token and install bve with the hosted wizard or the self-setup zip. Update, reset, troubleshoot.',
+  crumb: 'Setup',
+  kicker: 'Setup guide',
+  h1: 'Install in about a minute.',
+  lede: 'Three steps: make a token, run either installer, save the password it prints. Re-running an installer updates in place and keeps every setting.',
+  subnav: `<a href="#token">1 · Token</a><a href="#wizard">Wizard</a><a href="#zip">Panel zip</a><a href="#wizardzip">Wizard zip</a><a href="#accounts">Accounts</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a>`,
+  body: `
+<section class="block" id="token">
+<h2>Create the API token</h2>
+<p class="sub">The installer talks to the Cloudflare API with a token you create. It only ever needs three permissions, and it should be scoped to a single account.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Permission</th><th>Level</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Workers Scripts</td><td>Edit</td><td>Upload the panel script and read its settings</td></tr>
+<tr><td>Workers KV Storage</td><td>Edit</td><td>Create the single namespace that stores your config</td></tr>
+<tr><td>Pages</td><td>Edit</td><td>Only if you pick a Pages project instead of a Worker</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p style="margin-top:14px">Open <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">dash.cloudflare.com/profile/api-tokens</a>, choose <b>Create Token</b> → <b>Custom token</b>, add the three permissions above and set <b>Account Resources</b> to the one account you want the panel in. Copy the token — it is shown once.</p>
+<div class="tip"><b>Free plan works.</b> Nothing in the install needs a paid subscription or a custom domain.</div>
+</div>
+</section>
+
+<section class="block" id="wizard">
+<h2>Path A — hosted wizard</h2>
+<p class="sub">Nothing to download. The wizard verifies your token, lists the accounts it can see, and creates the Worker (or Pages project) for you.</p>
+<div class="paths">
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
+<p>Paste the token, pick the account, choose Worker or Pages, and set the panel username and password. The live log shows each step as it runs.</p>
+<pre class="cmd">${WIZ}</pre>
+<span class="meta">no install · works on mobile</span>
+</article>
+<article class="path">
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
+<p>One Worker script with an opaque name, one KV namespace, and a seeded config. You get back the panel address, the admin username and a one-time password.</p>
+<span class="meta">worker or pages · same panel either way</span>
+</article>
+</div>
+<div class="prose" style="margin-top:16px">
+<ol>
+<li>Open the wizard and paste the token. <b>Verify token</b> lists the accounts it can reach.</li>
+<li>Pick one account, choose <b>Worker</b> or <b>Pages</b>, and type the admin username and password you want.</li>
+<li>Press <b>Install panel</b>. Wait for the log to reach the result card — it prints the address and saves nothing on the wizard side.</li>
+<li>Open the address, sign in, and keep the password somewhere safe. It can be changed later inside the panel.</li>
+</ol>
+</div>
+</section>
+
+<section class="block" id="zip">
+<h2>Path B — self-setup zip</h2>
+<p class="sub">Prefer to see the code? Download the panel zip from <a href="${REPO}/releases" rel="noopener noreferrer">Releases</a>, unpack it, and run the installer with Node 18 or newer. No dependencies to npm install.</p>
+<div class="prose">
+<pre class="cmd">unzip bve-panel-${V}.zip
+cd bve-panel-${V}
+node install.mjs --token &lt;api-token&gt;</pre>
+<p>Flags the installer accepts:</p>
+</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>--token</td><td>Your Cloudflare API token (required unless already supplied in the environment)</td></tr>
+<tr><td>--account</td><td>Account id to install into, when the token can see more than one</td></tr>
+<tr><td>--user</td><td>Admin username for the panel login (default <code>admin</code>)</td></tr>
+<tr><td>--password</td><td>Admin password. Omit it and the installer generates a strong one and prints it once</td></tr>
+<tr><td>--update-base</td><td>Release prefix the installed panel should check for updates against</td></tr>
+<tr><td>--help</td><td>Print the usage summary</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px">
+<p>The installer writes <code>config.template.json</code> next to itself with the non-secret shape of the config, uploads the hardened bundle and probes the login page until it answers.</p>
+</div>
+</section>
+
+<section class="block" id="wizardzip">
+<h2>Path C — your own wizard</h2>
+<p class="sub">You can install the wizard itself into another account. Useful if the public one is unreachable from where you are, or you want a private entry point.</p>
+<div class="prose">
+<pre class="cmd">unzip bve-wizard-${V}.zip
+cd bve-wizard-${V}
+node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
+</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>--name</td><td>Script name for the wizard Worker (pick something neutral)</td></tr>
+<tr><td>--release-path</td><td>Opaque prefix for the release artifacts the panels check for updates</td></tr>
+<tr><td>--account</td><td>Account id, when the token sees more than one</td></tr>
+<tr><td>--token</td><td>Your Cloudflare API token</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="accounts">
+<h2>Keep the accounts separate</h2>
+<p class="sub">The one rule worth writing down.</p>
+<div class="prose">
+<p>Run the wizard in one Cloudflare account and every panel in a different account. A mistake, a leaked token or a complaint against one cannot then reach the other. Both are free accounts; there is no reason to share one.</p>
+<p>If you install with the zip, this is only a convention — the installer will happily put both in the same account. Follow it anyway.</p>
+<div class="tip"><b>One panel per account.</b> Names are opaque hashes, and the installer expects one panel per account. Need a second panel? Use a second account.</div>
+</div>
+</section>
+
+<section class="block" id="updates">
+<h2>Updates and passwords</h2>
+<p class="sub">Re-running any installer is safe.</p>
+<div class="prose">
+<ul>
+<li><b>Updating:</b> run the wizard or the zip installer again against the same account. It finds the existing script, uploads the newer bundle and keeps your settings, share links and password.</li>
+<li><b>Changing the password:</b> do it inside the panel, or use the wizard's <b>reset password</b> action for a panel in the same account.</li>
+<li><b>Automatic updates:</b> off by default. Turning <code>autoUpdate</code> on is what schedules anything; while it is off the Worker runs no cron at all.</li>
+<li><b>Rolling back:</b> download the previous release, unpack it and run the same installer. Version is stored in the config, so the printed version updates on the next install.</li>
+</ul>
+</div>
+</section>
+
+<section class="block" id="trouble">
+<h2>Troubleshooting</h2>
+<p class="sub">The four things that actually go wrong.</p>
+<div class="faq">
+<details><summary>A brand-new script's first upload returned an error<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Cloudflare sometimes rejects the very first upload of a brand-new script name. The installer deletes the empty script and tries once more. If it still fails, just run it again — the second run is a normal update.</div></details>
+<details><summary>The installer says the panel is not answering<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A new users.dev name can take a few seconds to resolve on some networks. The installer retries the probe. If it gives up, open the printed address in a browser; if that works, nothing is wrong.</div></details>
+<details><summary>The token is rejected with "unauthorized"<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Check the three permissions are set to Edit and that Account Resources covers the account you picked. Tokens copied with trailing spaces fail too; paste again cleanly.</div></details>
+<details><summary>The address opens a 404<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">A panel only answers under its secure path; the root of the Worker has nothing to show. Use the full address from the result card, including the random path segment.</div></details>
+</div>
+</section>
+
+<div class="callout">
+<div class="txt">
+<h2>Token ready?</h2>
+<p>The installer walks you through the account pick and prints the address when it is done.</p>
+</div>
+<a class="btn" href="${WIZ}" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+</div>`,
+});
+
+/* ───────────────────────── config.html ───────────────────────── */
+page({
+  active: 'config',
+  file: 'config.html',
+  title: 'Configuration',
+  desc: 'Every bve setting with its default, allowed values and what it changes — subscription count, variants, rescue, warp, fronting domains and more.',
+  crumb: 'Configuration',
+  kicker: 'Configuration',
+  h1: 'The settings worth knowing.',
+  lede: 'All state is one JSON object named config in your Cloudflare KV namespace. These are the keys people change first; the reference below is the complete set you can touch from the panel.',
+  subnav: `<a href="#subs">Subscriptions</a><a href="#transport">Transport</a><a href="#network">Network</a><a href="#panel">Panel</a><a href="#updates">Updates</a><a href="#bot">Bot</a><a href="#budget">Free plan</a>`,
+  body: `
+<section class="block" id="subs">
+<h2>Subscriptions</h2>
+<p class="sub">What a share list contains and how big it is.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>subCount</td><td>23</td><td>How many client entries a share list carries. Allowed values step by ten: 13, 23, 33, 43. 43 is the hard cap.</td></tr>
+<tr><td>rescueInSub</td><td>true</td><td>Appends a recovery pair to every share list, so one working route survives a bad edit.</td></tr>
+<tr><td>rescueEnabled</td><td>true</td><td>Toggles the recovery entry on its own. Disable it and the rescue share path stops working.</td></tr>
+<tr><td>warpEnabled</td><td>true</td><td>Adds a WARP-backed entry. Off removes it from every list and from the panel's generate action.</td></tr>
+<tr><td>variants</td><td>plain, enhanced, ech, silent</td><td>Four share profiles. <code>plain</code> is the classic shape; <code>enhanced</code> adds obfuscation and junk parameters; <code>ech</code> uses encrypted SNI; <code>silent</code> is the lowest-noise profile for networks that react to chattier transports.</td></tr>
+<tr><td>formats</td><td>links, xray, singbox, clash</td><td>Output formats for a share list. <code>links</code> returns plain base64 URIs; the others return ready-made client JSON.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>Counts never pad. If fewer configs are available than the count asks for, the list serves what exists, in priority order. Each entry scales with the count: 23 entries carry one rescue, 33 carry two, 43 carry three.</p></div>
+</section>
+
+<section class="block" id="transport">
+<h2>Transport</h2>
+<p class="sub">How a client reaches the edge and how it looks on the wire.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>portsTls</td><td>null</td><td><code>null</code> means the full TLS ladder: 443, 8443, 2053, 2083, 2087, 2096. Or set a subset array to narrow it.</td></tr>
+<tr><td>portsPlain</td><td>[]</td><td>Cleartext HTTP ports. Empty on fresh installs — plaintext proxying is the most abuse-shaped thing a panel can expose.</td></tr>
+<tr><td>frontingDomains</td><td>www.speedtest.net, www.cloudflare.com</td><td>Hostnames used as SNI fronts so a connection looks like ordinary traffic to a large site.</td></tr>
+<tr><td>fingerprint</td><td>chrome</td><td>TLS fingerprint to imitate.</td></tr>
+<tr><td>echServerName</td><td>cloudflare-ech.com</td><td>Server name used by the <code>ech</code> variant.</td></tr>
+<tr><td>warpNoise</td><td>jc 5, jmin 50, jmax 100</td><td>Packet-junking range applied to WARP entries.</td></tr>
+<tr><td>egressPorts</td><td>13 ports</td><td>Destination-port allow-list for the proxy path: 443, 8443, 2053, 2083, 2087, 2096, 80, 8080, 8880, 2052, 2082, 2086, 2095.</td></tr>
+<tr><td>nat64</td><td>false</td><td>Optional NAT64 mapping for reaching IPv4 destinations over IPv6. Off by default.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="network">
+<h2>Clean IPs and DNS</h2>
+<p class="sub">Which edge addresses lead a list, and the optional DNS helper.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>cleanIPs</td><td>8 curated addresses</td><td>Edge addresses that lead each list. Hard ceiling of 60 entries; the in-browser clean-IP test ranks them by measured latency.</td></tr>
+<tr><td>cleanIPRanking</td><td>null</td><td>Your own measured ranking from the panel's speed test. Null until you run it.</td></tr>
+<tr><td>dohEnabled</td><td>false</td><td>Turns on the private DNS-over-HTTPS route. Off by default; when on it is token-gated like every other capability route.</td></tr>
+<tr><td>dohUpstream</td><td>https://cloudflare-dns.com/dns-query</td><td>Resolver the DoH route forwards to.</td></tr>
+<tr><td>sessionCapBytes</td><td>4294967296 (4 GiB)</td><td>Per-connection byte budget. <code>0</code> means unlimited.</td></tr>
+<tr><td>proxyIP</td><td>empty</td><td>Optional upstream for non-standard destinations.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="panel">
+<h2>Panel and privacy</h2>
+<p class="sub">Everything about how the dashboard itself behaves.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>lang</td><td>en</td><td>Interface language: en, fa, ar, ru, zh, es, tr, de, fr. Persian and Arabic render right-to-left.</td></tr>
+<tr><td>panelName</td><td>random per install</td><td>Display name shown on the login page and dashboard.</td></tr>
+<tr><td>softNotFound</td><td>false</td><td>When on, an unknown path answers a harmless generic page instead of a 404. Off by default.</td></tr>
+<tr><td>adminUser</td><td>admin</td><td>Login username. Set during install.</td></tr>
+<tr><td>subToken, routeSalt, routeMap</td><td>random per install</td><td>Capability values that make share links unguessable. Regenerate from the panel if a link leaks.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>Secrets — the admin password hash and salt, session secret, tokens and the WARP private key — live in that same single KV object and never leave it. Password checks use a salted hash; the session cookie is signed HS256.</p></div>
+</section>
+
+<section class="block" id="updates">
+<h2>Updates</h2>
+<p class="sub">Off unless you ask for them.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>autoUpdate</td><td>false</td><td>The only switch that schedules anything. While off the Worker registers no cron trigger at all.</td></tr>
+<tr><td>updateToken</td><td>empty</td><td>Stored only in your KV config, never baked into the Worker code.</td></tr>
+<tr><td>updateBase</td><td>set by the installer</td><td>Opaque release prefix the panel checks for a new bundle.</td></tr>
+<tr><td>deploy</td><td>set by the installer</td><td>Where the panel re-uploads itself when an update runs.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="bot">
+<h2>Telegram bot</h2>
+<p class="sub">Owner-only delivery, nothing public.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>botToken</td><td>empty</td><td>From BotFather. Without it the bot features stay dormant.</td></tr>
+<tr><td>botChatId, botUsername</td><td>empty</td><td>Filled the first time you message the bot — the first chat becomes the owner. There is no pairing code to copy.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>The bot can deliver a share link to its owner on request. It never sends a WARP private key, and any other chat that messages it is refused once and then ignored.</p></div>
+</section>
+
+<section class="block" id="budget">
+<h2 id="freeplan">What it costs on the free plan</h2>
+<p class="sub">By design the panel is cheap: one script, one namespace, no cron.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Operation</th><th>What it touches</th><th>Frequency</th></tr></thead>
+<tbody>
+<tr><td>Page load</td><td>1 KV read, 1 response</td><td>When you open the dashboard</td></tr>
+<tr><td>Sign-in</td><td>1 KV read, 1 KV write (session marker)</td><td>Once per sign-in</td></tr>
+<tr><td>Share list</td><td>1 KV read, generated in memory</td><td>Each client refresh</td></tr>
+<tr><td>Settings save</td><td>1 KV write</td><td>Only when you press save</td></tr>
+<tr><td>Cron</td><td>none</td><td>Registered only when autoUpdate is on</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p><a href="docs.html#architecture">Architecture</a> explains the route table and the storage layout; <a href="${REPO}/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer">docs/CONFIGURATION.md</a> has the machine-readable reference including internal keys.</p></div>
+</section>`,
+});
+
+/* ───────────────────────── faq.html ───────────────────────── */
+const FAQ = (q, a) =>
+  `<details><summary>${q}<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">${a}</div></details>`;
+
+page({
+  active: 'faq',
+  file: 'faq.html',
+  title: 'FAQ',
+  desc: 'Answers to the questions people actually ask about bve: accounts, tokens, free plan limits, updates, privacy, the bot and removal.',
+  crumb: 'FAQ',
+  kicker: 'Questions',
+  h1: 'Questions people actually ask.',
+  lede: 'Straight answers, including the ones that make the product look less magical than a landing page would.',
+  subnav: `<a href="#install">Install</a><a href="#limits">Limits</a><a href="#privacy">Privacy</a><a href="#recovery">Recovery</a><a href="#bot">Bot</a>`,
+  body: `
+<section class="block" id="install">
+<h2>Install and accounts</h2>
+<div class="faq">
+${FAQ('Where does my API token go?', 'Into your own Cloudflare account — the installer calls the Cloudflare API once to create the Worker and its namespace, then stores the token in <b>your</b> panel\'s storage. The hosted wizard keeps nothing: no tokens, no accounts, no logs.')}
+${FAQ('Can the wizard and the panel share an account?', 'Technically yes with the zip installer, but do not. Keep the wizard in one Cloudflare account and panels in another. Both are free, and separating them means a problem in one cannot reach the other.')}
+${FAQ('Can I run more than one panel?', 'Use one account per panel. Script and namespace names are opaque hashes, and the installer expects a single panel per account, so a second panel belongs in a second account.')}
+${FAQ('Do I need a custom domain?', 'No. The installer gives you a workers.dev address (or a pages.dev address if you chose Pages). A custom domain is optional and not handled by the wizard.')}
+${FAQ('Can I re-run the installer?', 'Yes. A second run finds the existing panel, uploads the newer code and keeps your settings, share links and password. It is also how you update or roll back.')}
+</div>
+</section>
+
+<section class="block" id="limits">
+<h2>Free plan and limits</h2>
+<div class="faq">
+${FAQ('Do I need a paid plan?', 'No. The defaults are picked to sit inside the free limits: one script, one namespace, warm module start, and no cron unless auto-update is on. A login costs one read, and a share list is served from the same object.')}
+${FAQ('Why is the config count capped at 43?', 'Generating more costs almost nothing in CPU or bytes; 43 is the cap because past it the extra entries are the weakest classes, client selector lists get unwieldy, and the share body stops being small. Counts never pad — fewer available configs simply means a shorter list.')}
+${FAQ('What happens if the panel does not answer?', 'The installer probes the login page and retries. If a brand-new script refuses its first upload, it is deleted and recreated once automatically. If it still fails, re-run — nothing is lost.')}
+${FAQ('Does it register a cron trigger?', 'Only when autoUpdate is turned on. With the default settings the Worker has no scheduled handler at all, so idle days cost nothing.')}
+</div>
+</section>
+
+<section class="block" id="privacy">
+<h2>Privacy and risk</h2>
+<div class="faq">
+${FAQ('How private is it, really?', 'Honest answer: hardening raises the cost of reading the bundle and removes obvious fingerprints, but Cloudflare still sees your account\'s traffic and the panel is still reachable at its address. It is a private panel, not an invisible one.')}
+${FAQ('Why does a wrong link return 404 instead of 401?', 'A 401 confirms that something interesting lives at that path. The panel answers a plain 404 for a missing or wrong capability token, so a scanner learns nothing from the response.')}
+${FAQ('Is the wizard indexed by search engines?', 'No. It answers <code>robots.txt</code> with Disallow all, sends <code>x-robots-tag: noindex, nofollow</code>, and the page itself is a single installer screen with no marketing copy.')}
+${FAQ('What does the wizard store about me?', 'Nothing. No KV namespace, no logs, no analytics. The token is used for the API calls of that one install and is not written anywhere on the wizard side.')}
+</div>
+</section>
+
+<section class="block" id="recovery">
+<h2>Recovery and updates</h2>
+<div class="faq">
+${FAQ('How do backups work?', 'There is no backup button, and the docs do not pretend otherwise. All state is one JSON object named <code>config</code> in your Cloudflare KV namespace; copy it from the dashboard if you want a copy. To migrate, install a fresh panel and overwrite that object.')}
+${FAQ('I forgot the password. What now?', 'Use the wizard\'s reset-password action for a panel in the same account: it generates a new admin password and shows it once. The panel\'s own settings page can also change it while you are signed in.')}
+${FAQ('How do I update?', 'Run the wizard or the zip installer again against the same account, or flip autoUpdate on and let the panel fetch the next release itself. Re-running is safe and keeps everything.')}
+${FAQ('How do I remove a panel?', 'Delete the Worker script and its KV namespace in the Cloudflare dashboard. Both names are opaque hashes with no markers, so use the panel address from your install result to find them.')}
+</div>
+</section>
+
+<section class="block" id="bot">
+<h2>Bot and sharing</h2>
+<div class="faq">
+${FAQ('Is the Telegram bot required?', 'No. If you set a bot token, the first person who messages the bot becomes the owner — there is no pairing code to copy. Any other chat is refused once and then ignored.')}
+${FAQ('Does the bot send secrets?', 'It can deliver a share link to its owner on request. It never sends the WARP private key.')}
+${FAQ('Why are share links hidden behind a button?', 'So they are not sitting on the first screen when you open the panel in public. The reveal button is a UI step, not a security boundary — treat the link itself as the secret.')}
+${FAQ('What are the four share variants?', '<code>plain</code>, <code>enhanced</code>, <code>ech</code> and <code>silent</code>. They are different profiles of the same panel; silent is the low-noise one for networks that react to chattier transports.')}
+</div>
+</section>
+
+<div class="callout">
+<div class="txt">
+<h2>Still stuck?</h2>
+<p>The setup guide covers the token, both installers and the four things that actually go wrong.</p>
+</div>
+<a class="btn" href="setup.html">Open the setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+</div>`,
+});
+
+/* ───────────────────────── docs.html ───────────────────────── */
+page({
+  active: 'docs',
+  file: 'docs.html',
+  title: 'Docs',
+  desc: 'The bve documentation index: architecture, routes, storage, development, releases and the security posture — plus links to the full markdown in the repo.',
+  crumb: 'Docs',
+  kicker: 'Documentation',
+  h1: 'Everything else, in one place.',
+  lede: 'The short versions live on this site. The full reference ships with the source, and these links open it in the repository.',
+  subnav: `<a href="#files">Documents</a><a href="#architecture">Architecture</a><a href="#routes">Routes</a><a href="#development">Development</a><a href="#releases">Releases</a>`,
+  body: `
+<section class="block" id="files">
+<h2>The documents</h2>
+<p class="sub">Every page below is versioned with the code and updated in the same commit as the change.</p>
+<div class="docs">
+<a class="doc" href="${REPO}/blob/main/README.md" rel="noopener noreferrer"><h3>README <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>The short tour: what it is, how to install, how it is laid out.</p><span class="mono">README.md</span></a>
+<a class="doc" href="${REPO}/blob/main/docs/SETUP.md" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token creation, wizard flow, zip flags, first-run settings, updates and troubleshooting.</p><span class="mono">docs/SETUP.md</span></a>
+<a class="doc" href="${REPO}/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and the free-plan budget table.</p><span class="mono">docs/CONFIGURATION.md</span></a>
+<a class="doc" href="${REPO}/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer"><h3>Architecture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Routes, auth model, KV schema, wizard flow and the threat model.</p><span class="mono">docs/ARCHITECTURE.md</span></a>
+<a class="doc" href="${REPO}/blob/main/docs/DEVELOPMENT.md" rel="noopener noreferrer"><h3>Development <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Build, harden, test, pack and release procedure — plus the test map.</p><span class="mono">docs/DEVELOPMENT.md</span></a>
+<a class="doc" href="${REPO}/blob/main/CHANGELOG.md" rel="noopener noreferrer"><h3>Changelog <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What changed in each version, from 1.5.0 to 1.5.9, with the reasoning.</p><span class="mono">CHANGELOG.md</span></a>
+<a class="doc" href="${REPO}/blob/main/SECURITY-POSTURE.md" rel="noopener noreferrer"><h3>Security posture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What is hardened, what is measured, and the residual risks stated plainly.</p><span class="mono">SECURITY-POSTURE.md</span></a>
+<a class="doc" href="${REPO}/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and a SHA-256 list for each release.</p><span class="mono">releases</span></a>
+<a class="doc" href="${REPO}" rel="noopener noreferrer"><h3>Source <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>MIT licensed. Issues and pull requests are welcome in the repository.</p><span class="mono">github.com/ILIV007/bve</span></a>
+</div>
+</section>
+
+<section class="block" id="architecture">
+<h2>Architecture in one screen</h2>
+<p class="sub">Two Workers, never in the same account.</p>
+<div class="prose">
+<p><b>The panel</b> serves the dashboard under a random path, generates share lists locally from config, and handles transport sessions. <b>The wizard</b> is a separate Worker that verifies a Cloudflare token, installs the panel into the account the owner picks, and serves the release artifacts that installed panels check for updates.</p>
+<p>All panel state is one KV object, <code>config</code>. There is no database and no Durable Object. Secrets are part of that object and never leave it: the admin password is a salted hash, the session cookie is HS256, and the WARP private key is only used for outbound WARP traffic.</p>
+<div class="tip"><b>Why 404 and not 401?</b> Capability routes answer a plain 404 when the token is wrong or missing. A 401 would confirm the path exists. Every capability route — share lists, QR, rescue, DoH — is gated the same way.</div>
+<p>Transport sessions are per-install paths derived from a random salt and token, so nothing in a URL spells out what the panel does. Legacy spelled-out paths answer 404 on fresh installs.</p>
+</div>
+<div class="tablewrap" style="margin-top:14px">
+<table>
+<thead><tr><th>Store</th><th>What lives there</th></tr></thead>
+<tbody>
+<tr><td>KV · config</td><td>The whole panel config: settings, secrets, share tokens, bot fields, deploy info</td></tr>
+<tr><td>KV · rate-limit keys</td><td>Login and capability-route counters with short expirations</td></tr>
+<tr><td>Worker · bundle</td><td>Code only. No token is baked into the Worker</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="routes">
+<h2>Route reference</h2>
+<p class="sub">The shape of the public surface. Random segments are shown as words.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Route</th><th>Method</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td>/&lt;securePath&gt;/login</td><td>GET, POST</td><td>Sign-in page. Localized via a validated language parameter; attempts are rate-limited</td></tr>
+<tr><td>/&lt;securePath&gt;/</td><td>GET</td><td>Dashboard when signed in, redirect to login otherwise</td></tr>
+<tr><td>/&lt;securePath&gt;/api/&lt;action&gt;</td><td>POST</td><td>Owner API: settings, clean-IP rank, update, bot, password, rotate, warp</td></tr>
+<tr><td>/sub/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>Share list. Requires the capability token; wrong token answers 404</td></tr>
+<tr><td>/qr/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>SVG QR for the matching capability URL</td></tr>
+<tr><td>/rescue</td><td>GET</td><td>Recovery share list</td></tr>
+<tr><td>/dns-query</td><td>GET, POST</td><td>Private DoH proxy — off unless enabled, token-gated</td></tr>
+<tr><td>/&lt;routeSalt&gt;/&lt;token&gt;</td><td>GET, Upgrade</td><td>Transport sessions. Per-IP session limiter</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>Variants: <code>plain</code>, <code>enhanced</code>, <code>ech</code>, <code>silent</code>. Formats: links (default), <code>xray</code>, <code>singbox</code>, <code>clash</code>. The <a href="${REPO}/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer">full architecture document</a> lists every header, limiter and storage key.</p></div>
+</section>
+
+<section class="block" id="development">
+<h2>Development</h2>
+<p class="sub">Build, harden, test and pack from a clean checkout.</p>
+<div class="prose">
+<pre class="cmd">npm install
+npm run build           # bundles + BLA harden of the panel
+npm run build:wizard    # bundles + BLA harden of the wizard
+npm test                # unit, wizard, integration
+npm run verify          # full gate: routes, legacy, deploy, UI, offline install
+npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
+<p>The offline gate is the one to watch: it installs the packed panel into a local Miniflare, walks every feature, and prints <code>VERDICT: GO</code> only when all checks pass.</p>
+<p>Release artifacts: <code>bve-panel-${V}.zip</code>, <code>bve-wizard-${V}.zip</code>, <code>bve-${V}-source.zip</code> and <code>SHA256SUMS.txt</code>. The packer refuses to emit a bundle whose hardening manifest does not verify.</p>
+</div>
+</section>
+
+<section class="block" id="releases">
+<h2>Release assets</h2>
+<p class="sub">Every release carries the same four files.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>File</th><th>Contents</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td>bve-panel-${V}.zip</td><td>Hardened panel bundle, installer, config template, README</td><td>Self-setup install with Node 18+</td></tr>
+<tr><td>bve-wizard-${V}.zip</td><td>Hardened wizard bundle, installer, README</td><td>Host your own wizard</td></tr>
+<tr><td>bve-${V}-source.zip</td><td>Full source tree</td><td>Read, audit, build from source</td></tr>
+<tr><td>SHA256SUMS.txt</td><td>SHA-256 of the three zips</td><td>Verify a download before running it</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<div class="callout">
+<div class="txt">
+<h2>Start with the setup guide.</h2>
+<p>Token, install, first run — the whole path on one page.</p>
+</div>
+<a class="btn" href="setup.html">Read setup <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+</div>`,
+});
+
+console.log('done');

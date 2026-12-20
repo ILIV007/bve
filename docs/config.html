@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b0b0d">
+<title>Configuration · bve v1.5.9</title>
+<meta name="description" content="Every bve setting with its default, allowed values and what it changes — subscription count, variants, rescue, warp, fronting domains and more.">
+<meta property="og:title" content="Configuration — bve">
+<meta property="og:description" content="Every bve setting with its default, allowed values and what it changes — subscription count, variants, rescue, warp, fronting domains and more.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0b0d'/%3E%3Cpath d='M12 5 4.5 9l7.5 4 7.5-4L12 5Z' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m4.5 13 7.5 4 7.5-4' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+<script>
+(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top"><div class="top-in">
+<a class="brand" href="index.html"><span class="mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>bve <span class="tag-v">v1.5.9</span></a>
+<nav class="nav" aria-label="Pages">
+<a href="index.html">Overview</a>
+<a href="setup.html">Setup</a>
+<a class="on" aria-current="page" href="config.html">Config</a>
+<a href="faq.html">FAQ</a>
+<a href="docs.html">Docs</a>
+<button type="button" class="icon-btn" id="themeBtn" aria-label="Switch colour theme" title="Switch theme">
+<span class="i-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg></span>
+<span class="i-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></span>
+</button>
+</nav>
+</div></header>
+<main id="main" class="shell" tabindex="-1">
+<header class="phead">
+<div class="crumb"><a href="index.html">Home</a><span>/</span>Configuration</div>
+<span class="kicker">Configuration</span>
+<h1>The settings worth knowing.</h1>
+<p class="lede">All state is one JSON object named config in your Cloudflare KV namespace. These are the keys people change first; the reference below is the complete set you can touch from the panel.</p>
+<nav class="subnav" aria-label="On this page" style="margin-top:22px"><a href="#subs">Subscriptions</a><a href="#transport">Transport</a><a href="#network">Network</a><a href="#panel">Panel</a><a href="#updates">Updates</a><a href="#bot">Bot</a><a href="#budget">Free plan</a></nav>
+</header>
+
+<section class="block" id="subs">
+<h2>Subscriptions</h2>
+<p class="sub">What a share list contains and how big it is.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>subCount</td><td>23</td><td>How many client entries a share list carries. Allowed values step by ten: 13, 23, 33, 43. 43 is the hard cap.</td></tr>
+<tr><td>rescueInSub</td><td>true</td><td>Appends a recovery pair to every share list, so one working route survives a bad edit.</td></tr>
+<tr><td>rescueEnabled</td><td>true</td><td>Toggles the recovery entry on its own. Disable it and the rescue share path stops working.</td></tr>
+<tr><td>warpEnabled</td><td>true</td><td>Adds a WARP-backed entry. Off removes it from every list and from the panel's generate action.</td></tr>
+<tr><td>variants</td><td>plain, enhanced, ech, silent</td><td>Four share profiles. <code>plain</code> is the classic shape; <code>enhanced</code> adds obfuscation and junk parameters; <code>ech</code> uses encrypted SNI; <code>silent</code> is the lowest-noise profile for networks that react to chattier transports.</td></tr>
+<tr><td>formats</td><td>links, xray, singbox, clash</td><td>Output formats for a share list. <code>links</code> returns plain base64 URIs; the others return ready-made client JSON.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>Counts never pad. If fewer configs are available than the count asks for, the list serves what exists, in priority order. Each entry scales with the count: 23 entries carry one rescue, 33 carry two, 43 carry three.</p></div>
+</section>
+
+<section class="block" id="transport">
+<h2>Transport</h2>
+<p class="sub">How a client reaches the edge and how it looks on the wire.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>portsTls</td><td>null</td><td><code>null</code> means the full TLS ladder: 443, 8443, 2053, 2083, 2087, 2096. Or set a subset array to narrow it.</td></tr>
+<tr><td>portsPlain</td><td>[]</td><td>Cleartext HTTP ports. Empty on fresh installs — plaintext proxying is the most abuse-shaped thing a panel can expose.</td></tr>
+<tr><td>frontingDomains</td><td>www.speedtest.net, www.cloudflare.com</td><td>Hostnames used as SNI fronts so a connection looks like ordinary traffic to a large site.</td></tr>
+<tr><td>fingerprint</td><td>chrome</td><td>TLS fingerprint to imitate.</td></tr>
+<tr><td>echServerName</td><td>cloudflare-ech.com</td><td>Server name used by the <code>ech</code> variant.</td></tr>
+<tr><td>warpNoise</td><td>jc 5, jmin 50, jmax 100</td><td>Packet-junking range applied to WARP entries.</td></tr>
+<tr><td>egressPorts</td><td>13 ports</td><td>Destination-port allow-list for the proxy path: 443, 8443, 2053, 2083, 2087, 2096, 80, 8080, 8880, 2052, 2082, 2086, 2095.</td></tr>
+<tr><td>nat64</td><td>false</td><td>Optional NAT64 mapping for reaching IPv4 destinations over IPv6. Off by default.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="network">
+<h2>Clean IPs and DNS</h2>
+<p class="sub">Which edge addresses lead a list, and the optional DNS helper.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>cleanIPs</td><td>8 curated addresses</td><td>Edge addresses that lead each list. Hard ceiling of 60 entries; the in-browser clean-IP test ranks them by measured latency.</td></tr>
+<tr><td>cleanIPRanking</td><td>null</td><td>Your own measured ranking from the panel's speed test. Null until you run it.</td></tr>
+<tr><td>dohEnabled</td><td>false</td><td>Turns on the private DNS-over-HTTPS route. Off by default; when on it is token-gated like every other capability route.</td></tr>
+<tr><td>dohUpstream</td><td>https://cloudflare-dns.com/dns-query</td><td>Resolver the DoH route forwards to.</td></tr>
+<tr><td>sessionCapBytes</td><td>4294967296 (4 GiB)</td><td>Per-connection byte budget. <code>0</code> means unlimited.</td></tr>
+<tr><td>proxyIP</td><td>empty</td><td>Optional upstream for non-standard destinations.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="panel">
+<h2>Panel and privacy</h2>
+<p class="sub">Everything about how the dashboard itself behaves.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>lang</td><td>en</td><td>Interface language: en, fa, ar, ru, zh, es, tr, de, fr. Persian and Arabic render right-to-left.</td></tr>
+<tr><td>panelName</td><td>random per install</td><td>Display name shown on the login page and dashboard.</td></tr>
+<tr><td>softNotFound</td><td>false</td><td>When on, an unknown path answers a harmless generic page instead of a 404. Off by default.</td></tr>
+<tr><td>adminUser</td><td>admin</td><td>Login username. Set during install.</td></tr>
+<tr><td>subToken, routeSalt, routeMap</td><td>random per install</td><td>Capability values that make share links unguessable. Regenerate from the panel if a link leaks.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>Secrets — the admin password hash and salt, session secret, tokens and the WARP private key — live in that same single KV object and never leave it. Password checks use a salted hash; the session cookie is signed HS256.</p></div>
+</section>
+
+<section class="block" id="updates">
+<h2>Updates</h2>
+<p class="sub">Off unless you ask for them.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>autoUpdate</td><td>false</td><td>The only switch that schedules anything. While off the Worker registers no cron trigger at all.</td></tr>
+<tr><td>updateToken</td><td>empty</td><td>Stored only in your KV config, never baked into the Worker code.</td></tr>
+<tr><td>updateBase</td><td>set by the installer</td><td>Opaque release prefix the panel checks for a new bundle.</td></tr>
+<tr><td>deploy</td><td>set by the installer</td><td>Where the panel re-uploads itself when an update runs.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="block" id="bot">
+<h2>Telegram bot</h2>
+<p class="sub">Owner-only delivery, nothing public.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Key</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>botToken</td><td>empty</td><td>From BotFather. Without it the bot features stay dormant.</td></tr>
+<tr><td>botChatId, botUsername</td><td>empty</td><td>Filled the first time you message the bot — the first chat becomes the owner. There is no pairing code to copy.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p>The bot can deliver a share link to its owner on request. It never sends a WARP private key, and any other chat that messages it is refused once and then ignored.</p></div>
+</section>
+
+<section class="block" id="budget">
+<h2 id="freeplan">What it costs on the free plan</h2>
+<p class="sub">By design the panel is cheap: one script, one namespace, no cron.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Operation</th><th>What it touches</th><th>Frequency</th></tr></thead>
+<tbody>
+<tr><td>Page load</td><td>1 KV read, 1 response</td><td>When you open the dashboard</td></tr>
+<tr><td>Sign-in</td><td>1 KV read, 1 KV write (session marker)</td><td>Once per sign-in</td></tr>
+<tr><td>Share list</td><td>1 KV read, generated in memory</td><td>Each client refresh</td></tr>
+<tr><td>Settings save</td><td>1 KV write</td><td>Only when you press save</td></tr>
+<tr><td>Cron</td><td>none</td><td>Registered only when autoUpdate is on</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose" style="margin-top:14px"><p><a href="docs.html#architecture">Architecture</a> explains the route table and the storage layout; <a href="https://github.com/ILIV007/bve/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer">docs/CONFIGURATION.md</a> has the machine-readable reference including internal keys.</p></div>
+</section>
+</main>
+
+<footer class="foot"><div class="shell">
+<div class="foot-in">
+<span>bve — a single-owner panel for Cloudflare Workers.</span>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
+</div>
+<p>MIT licensed · No analytics, no cookies, no fonts fetched from other hosts · Free-plan friendly by default</p>
+</div></footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
