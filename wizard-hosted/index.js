@@ -15,6 +15,7 @@
 // terminal console — the lines are the installer's own log calls, in
 // order, never simulated.
 import { PAGE } from './page.js';
+import { FAVICON_SVG } from './icon.js';
 import { verifyToken, install, installInFlight, resetAdminPassword, decodePanelCode } from './installer.js';
 import { PANEL_CODE_B64 } from './panel-bundle.js';
 import { VERSION } from '../src/config.js';
@@ -218,6 +219,9 @@ export default {
     }
     // v1.5.1: keep the page out of search indexes. Discovery is what turns a
     // private installer into an abuse report.
+    if (request.method === 'GET' && url.pathname === '/favicon.svg') {
+      return new Response(FAVICON_SVG, { headers: { ...SECURITY_HEADERS, 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=300, must-revalidate' } });
+    }
     if (request.method === 'GET' && url.pathname === '/robots.txt') {
       return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'x-robots-tag': 'noindex, nofollow', ...SECURITY_HEADERS } });
     }

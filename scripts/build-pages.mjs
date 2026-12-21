@@ -18,7 +18,9 @@ const HEAD = (title, desc) => `<!doctype html>
 <meta property="og:title" content="${title} — bve">
 <meta property="og:description" content="${desc}">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0b0d'/%3E%3Cpath d='M12 5 4.5 9l7.5 4 7.5-4L12 5Z' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m4.5 13 7.5 4 7.5-4' fill='none' stroke='%23f5654a' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
+<link rel="shortcut icon" href="favicon.svg?v=2">
+<link rel="apple-touch-icon" href="favicon.svg?v=2">
 <link rel="stylesheet" href="assets/site.css">
 <script>
 (function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();

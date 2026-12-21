@@ -35,11 +35,11 @@ const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L2
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg>';
 const MARK = '<span aria-hidden="true">🤿</span>';
-const FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90' text-anchor='middle' dominant-baseline='central'%3E%F0%9F%A4%BF%3C/text%3E%3C/svg%3E";
+const FAVICON_LINKS = '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2"><link rel="shortcut icon" href="/favicon.svg?v=2"><link rel="apple-touch-icon" href="/favicon.svg?v=2">';
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b0b0d">
 <title>install wizard</title>
-<link rel="icon" href="${FAVICON}">
+${FAVICON_LINKS}
 <meta name="description" content="Install a panel into your own Cloudflare account.">
 <script>(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('w-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})()</script>
 <style>
@@ -281,6 +281,7 @@ html[data-theme="light"] .term{background:#14141a}
 b.addEventListener('click',function(){var t=r.dataset.theme==='light'?'dark':'light';r.dataset.theme=t;r.style.colorScheme=t;try{localStorage.setItem('w-theme',t)}catch(e){}});})();
 
 const $ = (id) => document.getElementById(id);
+const ICON_TICK = ${JSON.stringify(TICK)};
 let verified = false;
 let cursorEl = null;
 let lastTm = null;
@@ -314,7 +315,7 @@ function setStep(n) {
     li.classList.toggle('on', on);
     const num = li.querySelector('.n');
     if (!num) return;
-    if (done) { num.innerHTML = TICK; } else { num.textContent = String(s); }
+    if (done) { num.innerHTML = ICON_TICK; } else { num.textContent = String(s); }
   });
 }
 async function post(path, body) {
@@ -365,7 +366,9 @@ $('verifyBtn').onclick = async () => {
   busy(true);
   const started = Date.now();
   try {
-    const r = await post('/api/verify', { token });
+    let r;
+    try { r = await post('/api/verify', { token }); }
+    catch (netErr) { busy(false); tline('✗ network error: ' + netErr.message, 'bad'); return; }
     busy(false);
     if (!r.ok) {
       tline('✗ ' + r.error, 'bad');
@@ -385,10 +388,10 @@ $('verifyBtn').onclick = async () => {
     tline('✓ token valid — ' + r.accounts.length + ' account(s) found (' + ((Date.now() - started) / 1000).toFixed(1) + 's)', 'ok');
     $('verifyMsg').textContent = 'Token OK.';
     $('accountBlock').hidden = false;
-    setStep(2);
+    try { setStep(2); } catch (_) {}
   } catch (e) {
     busy(false);
-    tline('✗ network error: ' + e.message, 'bad');
+    tline('✗ ' + e.message, 'bad');
   } finally {
     $('verifyBtn').disabled = false;
   }
@@ -417,7 +420,7 @@ function showResult(r, secs) {
   tline('✓ panel is live (' + secs + 's)', 'ok');
   tline('  ' + r.panelUrl, 'ok');
   const h = document.createElement('h3');
-  h.innerHTML = TICK;
+  h.innerHTML = ICON_TICK;
   h.appendChild(document.createTextNode(r.updated ? 'Updated — your panel is live' : 'Installed — your panel is live'));
   box.appendChild(h);
   const row = document.createElement('div'); row.className = 'url';
