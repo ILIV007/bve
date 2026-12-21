@@ -35,7 +35,7 @@ const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L2
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A8.5 8.5 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2Z"/></svg>';
 const MARK = '<span aria-hidden="true">🤿</span>';
-const FAVICON_LINKS = '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2"><link rel="shortcut icon" href="/favicon.svg?v=2"><link rel="apple-touch-icon" href="/favicon.svg?v=2">';
+const FAVICON_LINKS = '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3"><link rel="shortcut icon" href="/favicon.svg?v=3"><link rel="apple-touch-icon" href="/favicon.svg?v=3">';
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b0b0d">
 <title>install wizard</title>
@@ -89,15 +89,11 @@ p{margin:0}
 .bg .dots2{inset:-90px;background-image:radial-gradient(circle,var(--dot-acc) 2px,transparent 2.8px);background-size:72px 72px;opacity:.6;-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent);animation:bgDotsAcc 60s linear infinite reverse;will-change:transform}
 @keyframes bgDots{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-26px,0)}}
 @keyframes bgDotsAcc{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-104px,0)}}
-.bg .rings{left:50%;top:-44vmax;width:140vmax;height:140vmax;transform:translateX(-50%);color:var(--accent);opacity:var(--ring-op);animation:bgSpin 140s linear infinite;will-change:transform}
-.bg .rings svg{stroke-width:1}
-.bg .vig{inset:0;background:linear-gradient(to bottom,transparent 44%,var(--bg) 96%)}
 @keyframes bgDrift1{from{transform:translate3d(-50%,0,0) scale(1)}to{transform:translate3d(-47%,4vmax,0) scale(1.1)}}
 @keyframes bgDrift2{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-7vmax,5vmax,0) scale(1.1)}}
 @keyframes bgDrift3{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vmax,-4vmax,0) scale(1.08)}}
-@keyframes bgSpin{from{transform:translateX(-50%) rotate(0deg)}to{transform:translateX(-50%) rotate(360deg)}}
-@media(max-width:720px){.bg .rings{animation:none}.bg .dots2{animation:none}}
-@media(prefers-reduced-motion:reduce){.bg .rings{animation:none!important}}
+@media(max-width:720px){.bg .dots2{animation:none}}
+@media(prefers-reduced-motion:reduce){.bg .dots,.bg .dots2{animation:none!important}}
 
 /* header */
 header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
@@ -162,9 +158,12 @@ legend{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:upperc
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .actions{display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin-top:18px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 20px;font:inherit;font-size:14px;font-weight:700;color:var(--accent-ink);background:var(--accent);border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;transition:background .16s,opacity .16s}
-.btn:hover{background:color-mix(in srgb,var(--accent) 88%,#000)}
-.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 20px;font:inherit;font-size:14px;font-weight:700;color:var(--accent-ink);background:var(--accent);border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;transition:background .16s,opacity .16s,transform .12s,box-shadow .16s}
+.btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 88%,#000);box-shadow:0 6px 20px -8px var(--accent)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.loading::before{content:'';width:13px;height:13px;margin-right:9px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .btn.ghost{background:none;color:var(--ink-2);border-color:var(--line)}
 .btn.ghost:hover{color:var(--ink);border-color:var(--line-2);background:var(--surface-2)}
 .status{font-size:12.5px;font-weight:600;color:var(--ink-3)}
@@ -201,6 +200,8 @@ html[data-theme="light"] .term{background:#14141a}
 .result code{font-family:var(--mono);font-size:12px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--ink);word-break:break-all}
 .copy{background:none;border:1px solid var(--line);color:var(--ink-2);border-radius:6px;padding:6px 10px;font:inherit;font-size:11px;font-weight:700;cursor:pointer;min-height:30px;transition:color .15s,border-color .15s}
 .copy:hover{color:var(--accent);border-color:var(--accent)}
+.copy:active{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.btn.loading::before{animation:none;opacity:.55}}
 
 .foot{margin-top:22px;font-size:11.5px;color:var(--ink-3);line-height:1.7}
 .footlink{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:0 14px;font-size:12.5px;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-sm);transition:border-color .16s,color .16s}
@@ -212,7 +213,7 @@ html[data-theme="light"] .term{background:#14141a}
  .grid2{grid-template-columns:1fr}
  .card{padding:17px}
 }
-</style></head><body><div class="bg" aria-hidden="true"><i class="dots"></i><i class="dots2"></i><i class="rings"><svg viewBox="0 0 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="500" cy="500" r="160"/><circle cx="500" cy="500" r="255"/><circle cx="500" cy="500" r="365"/><circle cx="500" cy="500" r="500"/><circle cx="500" cy="500" r="255" stroke-dasharray="2 16" stroke-width="3"/><circle cx="500" cy="500" r="500" stroke-dasharray="240 34" stroke-width="2"/></g></svg></i><i class="vig"></i></div><div class="wrap">
+</style></head><body><div class="bg" aria-hidden="true"><i class="dots"></i><i class="dots2"></i></div><div class="wrap">
 <header>
 <span class="mark">${MARK}</span>
 <span class="name">install wizard <span class="ver">v${VERSION}</span></span>
@@ -307,6 +308,18 @@ function busy(on) {
     const tb = $('termBody'); tb.scrollTop = tb.scrollHeight;
   }
 }
+function pending(btn, on, label) {
+  if (on) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label;
+    btn.classList.add('loading');
+    btn.disabled = true;
+  } else {
+    if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    btn.classList.remove('loading');
+    btn.disabled = false;
+  }
+}
 function setStep(n) {
   document.querySelectorAll('#steps li').forEach((li) => {
     const s = Number(li.getAttribute('data-step'));
@@ -320,7 +333,11 @@ function setStep(n) {
 }
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return r.json();
+  const text = await r.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (_) {}
+  if (!data || typeof data !== 'object') throw new Error('HTTP ' + r.status + ' — the server did not answer with JSON');
+  return data;
 }
 function target() { const el = document.querySelector('input[name="target"]:checked'); return el ? el.value : 'worker'; }
 function copyBtn(text) {
@@ -345,11 +362,15 @@ function copyBtn(text) {
 })();
 
 $('token').addEventListener('input', () => {
+  $('tokenErr').hidden = true;
   if (!verified) return;
   verified = false;
   $('accountBlock').hidden = true;
   $('verifyMsg').textContent = '';
   setStep(1);
+});
+$('token').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); if (!$('verifyBtn').disabled) $('verifyBtn').click(); }
 });
 
 $('verifyBtn').onclick = async () => {
@@ -361,7 +382,7 @@ $('verifyBtn').onclick = async () => {
     return;
   }
   showTerm();
-  $('verifyBtn').disabled = true;
+  pending($('verifyBtn'), true, 'Verifying\u2026');
   tline('$ verify-token', 'cmd');
   busy(true);
   const started = Date.now();
@@ -393,7 +414,7 @@ $('verifyBtn').onclick = async () => {
     busy(false);
     tline('✗ ' + e.message, 'bad');
   } finally {
-    $('verifyBtn').disabled = false;
+    pending($('verifyBtn'), false);
   }
 };
 
@@ -473,7 +494,8 @@ $('installBtn').onclick = async () => {
   const t = target();
   showTerm();
   setStep(3);
-  $('installBtn').disabled = true; $('verifyBtn').disabled = true;
+  pending($('installBtn'), true, 'Installing\u2026');
+  $('verifyBtn').disabled = true;
   tline('$ install --target ' + t, 'cmd');
   busy(true);
   const started = Date.now();
@@ -516,7 +538,8 @@ $('installBtn').onclick = async () => {
     busy(false);
     tline('✗ ' + e.message, 'bad');
   } finally {
-    $('installBtn').disabled = false; $('verifyBtn').disabled = false;
+    pending($('installBtn'), false);
+    $('verifyBtn').disabled = false;
   }
 };
 </script></body></html>`;

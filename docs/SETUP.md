@@ -5,6 +5,17 @@ Telegram and troubleshooting. For a one-page tour see the [README](../README.md)
 
 > **Golden rule:** keep the **wizard** and every **panel** in **separate Cloudflare accounts**.
 > A wizard account should never host a panel. Panels are per-person; the wizard only installs.
+>
+> **Use a secondary account, not your main one.** Create a separate free Cloudflare account
+> for this project so a mistake, a leaked token or an abuse report can never reach the account
+> that holds your domains and other services.
+>
+> **Brand-new account? Open Workers & Pages once before the wizard.** In the new account go to
+> **Workers & Pages** in the Cloudflare dashboard and let it create/confirm your
+> `*.workers.dev` subdomain (keep that tab open until the domain is created). A fresh account
+> has no `workers.dev` subdomain yet, and the wizard needs one to publish the panel. If the
+> subdomain is still missing, use **Dashboard → Workers & Pages → your subdomain → Change**,
+> or let the installer try to claim one automatically.
 
 ---
 

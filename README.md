@@ -1,9 +1,18 @@
-# 🪼 bve
+# 🤿 bve
 
 **bve** is a personal, single-user Cloudflare Worker panel for subscription links and
 privacy tooling. It runs inside **one Cloudflare account** (a Worker + one KV namespace)
 with no custom domain required. The source is open in this repository; every release ships
 **pre-hardened, self-setup zips** so you do not have to build anything to install it.
+
+> **Before you start — two recommendations**
+> 1. **Use a secondary Cloudflare account, not your main one.** Sign up a separate free
+>    account just for this project, so a mistake, a leaked token or an abuse report can never
+>    touch the account that holds your domains or other services.
+> 2. **Brand-new account? Open Workers & Pages once first.** In the new account, go to
+>    **Workers & Pages** in the dashboard and let it create/confirm your `*.workers.dev`
+>    subdomain (keep that tab open until the domain is created). A fresh account has no
+>    `workers.dev` subdomain yet, and the wizard needs one to publish the panel.
 
 > ### 🚀 Install yours in about a minute
 > Open the wizard → **<https://iv.ivbve.workers.dev/>**
@@ -24,7 +33,9 @@ with no custom domain required. The source is open in this repository; every rel
 ## Install
 
 Three supported ways — all install the **same hardened panel**. Keep the wizard and every
-panel in **separate Cloudflare accounts**.
+panel in **separate Cloudflare accounts**, and prefer a **secondary account** (not the one
+that holds your domains). For a newly created account, open **Workers & Pages** once and let
+it create your `*.workers.dev` subdomain before running the wizard.
 
 | Path | What you need | Where to start |
 | --- | --- | --- |

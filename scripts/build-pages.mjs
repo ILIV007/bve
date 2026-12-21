@@ -18,9 +18,9 @@ const HEAD = (title, desc) => `<!doctype html>
 <meta property="og:title" content="${title} — bve">
 <meta property="og:description" content="${desc}">
 <meta property="og:type" content="website">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
-<link rel="shortcut icon" href="favicon.svg?v=2">
-<link rel="apple-touch-icon" href="favicon.svg?v=2">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
+<link rel="shortcut icon" href="favicon.svg?v=3">
+<link rel="apple-touch-icon" href="favicon.svg?v=3">
 <link rel="stylesheet" href="assets/site.css">
 <script>
 (function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
@@ -99,11 +99,13 @@ page({
 <h2>Before you start</h2>
 <p class="sub">What you need, and the one rule worth keeping.</p>
 <div class="two">
-<div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/></svg></span><h3>A Cloudflare account</h3><p>A free account is enough. No paid plan, no custom domain. If you can open the Cloudflare dashboard and create a Worker, you are ready.</p></div>
+<div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/></svg></span><h3>A Cloudflare account — preferably a secondary one</h3><p>A free account is enough. No paid plan, no custom domain. Use a <b>separate, non-primary</b> account for this project, not the account that holds your domains or other services.</p></div>
 <div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg></span><h3>One of: a browser or Node 18+</h3><p>The hosted wizard needs only a browser. The zip installer and the manual method need Node 18 or newer — no <code>npm install</code>, no dependencies.</p></div>
 </div>
 <div class="prose" style="margin-top:16px">
 <div class="tip"><b>Golden rule: separate accounts.</b> Keep the wizard in one Cloudflare account and every panel in another. A mistake, a leaked token or a complaint against one then cannot reach the other. Both accounts are free.</div>
+<div class="tip"><b>Use a secondary account, not your main one.</b> Create a dedicated free Cloudflare account for this project. A mistake, a leaked token or an abuse report then stays away from the account holding your domains and other services.</div>
+<div class="tip"><b>Brand-new account? Open Workers &amp; Pages once first.</b> In the new account, open <b>Workers &amp; Pages</b> in the Cloudflare dashboard and let it create/confirm your <code>*.workers.dev</code> subdomain — keep that tab open until the domain is created. A fresh account has no <code>workers.dev</code> subdomain yet, and the wizard needs one to publish the panel. You can also set it from <b>Dashboard → Workers &amp; Pages → your subdomain → Change</b>.</div>
 </div>
 </section>
 
@@ -480,6 +482,8 @@ page({
 <div class="faq">
 ${FAQ('Where does my API token go?', 'Into your own Cloudflare account — the installer calls the Cloudflare API once to create the Worker and its namespace, then stores the token in <b>your</b> panel\'s storage. The hosted wizard keeps nothing: no tokens, no accounts, no logs.')}
 ${FAQ('Can the wizard and the panel share an account?', 'Technically yes with the zip installer, but do not. Keep the wizard in one Cloudflare account and panels in another. Both are free, and separating them means a problem in one cannot reach the other.')}
+${FAQ('Should I use my main Cloudflare account?', 'No — use a <b>secondary, non-primary</b> account created just for this project. If anything goes wrong with a token, a leak or an abuse report, your domains and other services on the main account are unaffected.')}
+${FAQ('I just created a brand-new account — anything to do first?', 'Yes. Open <b>Workers &amp; Pages</b> once in the new account and let it create/confirm your <code>*.workers.dev</code> subdomain (keep that tab open until the domain is created). A fresh account has no workers.dev subdomain yet, and the wizard needs one to publish the panel.')}
 ${FAQ('Can I run more than one panel?', 'Use one account per panel. Script and namespace names are opaque hashes, and the installer expects a single panel per account, so a second panel belongs in a second account.')}
 ${FAQ('Do I need a custom domain?', 'No. The installer gives you a workers.dev address (or a pages.dev address if you chose Pages). A custom domain is optional and not handled by the wizard.')}
 ${FAQ('Can I re-run the installer?', 'Yes. A second run finds the existing panel, uploads the newer code and keeps your settings, share links and password. It is also how you update or roll back.')}

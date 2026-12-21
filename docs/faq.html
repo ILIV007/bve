@@ -10,9 +10,9 @@
 <meta property="og:title" content="FAQ — bve">
 <meta property="og:description" content="Answers to the questions people actually ask about bve: accounts, tokens, free plan limits, updates, privacy, the bot and removal.">
 <meta property="og:type" content="website">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
-<link rel="shortcut icon" href="favicon.svg?v=2">
-<link rel="apple-touch-icon" href="favicon.svg?v=2">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
+<link rel="shortcut icon" href="favicon.svg?v=3">
+<link rel="apple-touch-icon" href="favicon.svg?v=3">
 <link rel="stylesheet" href="assets/site.css">
 <script>
 (function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem('bve-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';r.dataset.theme=t;r.style.colorScheme=t;})();
@@ -50,6 +50,8 @@
 <div class="faq">
 <details><summary>Where does my API token go?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Into your own Cloudflare account — the installer calls the Cloudflare API once to create the Worker and its namespace, then stores the token in <b>your</b> panel's storage. The hosted wizard keeps nothing: no tokens, no accounts, no logs.</div></details>
 <details><summary>Can the wizard and the panel share an account?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Technically yes with the zip installer, but do not. Keep the wizard in one Cloudflare account and panels in another. Both are free, and separating them means a problem in one cannot reach the other.</div></details>
+<details><summary>Should I use my main Cloudflare account?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No — use a <b>secondary, non-primary</b> account created just for this project. If anything goes wrong with a token, a leak or an abuse report, your domains and other services on the main account are unaffected.</div></details>
+<details><summary>I just created a brand-new account — anything to do first?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Yes. Open <b>Workers &amp; Pages</b> once in the new account and let it create/confirm your <code>*.workers.dev</code> subdomain (keep that tab open until the domain is created). A fresh account has no workers.dev subdomain yet, and the wizard needs one to publish the panel.</div></details>
 <details><summary>Can I run more than one panel?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Use one account per panel. Script and namespace names are opaque hashes, and the installer expects a single panel per account, so a second panel belongs in a second account.</div></details>
 <details><summary>Do I need a custom domain?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. The installer gives you a workers.dev address (or a pages.dev address if you chose Pages). A custom domain is optional and not handled by the wizard.</div></details>
 <details><summary>Can I re-run the installer?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Yes. A second run finds the existing panel, uploads the newer code and keeps your settings, share links and password. It is also how you update or roll back.</div></details>
