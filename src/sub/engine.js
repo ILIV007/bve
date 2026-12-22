@@ -140,7 +140,7 @@ export function buildDescriptors(cfg, host) {
     push(direct, 'trojan', 'ws', core443, true);
     for (const port of restPorts) push(direct, 'vless', 'ws', port, true);
     push(direct, 'ss', 'ws', core443, true);
-    push(direct, 'ss', 'ws', 8443, true);
+    if (tlsLadder.includes(8443)) push(direct, 'ss', 'ws', 8443, true);
     push(direct, 'vless', 'xhttp', core443, true);
     push(direct, 'vless', 'grpc', core443, true);
   }
@@ -328,7 +328,7 @@ export function generateXray(cfg, host, variant = 'plain') {
       { tag: 'http', port: 10809, protocol: 'http' },
     ],
     outbounds,
-    routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', outboundTag: 'proxy-1', network: 'tcp,udp' }] },
+    routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', outboundTag: (outbounds[0] && outbounds[0].tag) || 'direct', network: 'tcp,udp' }] },
   };
 }
 
@@ -338,6 +338,11 @@ export function generateSingbox(cfg, host, variant = 'plain') {
   const outbounds = [];
   const tags = [];
   descriptors.forEach((d, i) => {
+    // v1.5.9 (audit): sing-box/mihomo have no xhttp transport. An
+    // xhttp descriptor maps to httpupgrade (the closest single-request
+    // upgrade transport) so the config stays structurally equivalent to
+    // the Xray output; the mapping is explicit and documented here.
+    const xhttpMapped = d.transport === 'xhttp';
     const tag = variant === 'silent' ? `proxy-${i + 1}` : d.name;
     tags.push(tag);
     const tls = d.tls ? {
@@ -350,6 +355,7 @@ export function generateSingbox(cfg, host, variant = 'plain') {
     const transport = d.transport === 'ws' ? { type: 'ws', path: d.path, headers: { Host: d.hostHeader } }
       : d.transport === 'grpc' ? { type: 'grpc', service_name: d.serviceName }
       : { type: 'httpupgrade', path: d.path, host: d.hostHeader };
+    if (xhttpMapped) transport.type = 'httpupgrade';
     if (d.protocol === 'vless') outbounds.push({ type: 'vless', tag, server: d.address, server_port: d.port, uuid: cfg.uuid, tls, transport });
     else if (d.protocol === 'trojan') outbounds.push({ type: 'trojan', tag, server: d.address, server_port: d.port, password: cfg.trojanPassword, tls, transport });
     else outbounds.push({ type: 'shadowsocks', tag, server: d.address, server_port: d.port, method: cfg.ssMethod, password: cfg.ssPassword, plugin: 'v2ray-plugin', plugin_opts: `mode=websocket;host=${d.hostHeader};path=${d.path}${d.tls ? ';tls' : ''}` });

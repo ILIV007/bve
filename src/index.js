@@ -10,7 +10,7 @@
 //   POST /xhttp/<proto>           XHTTP (stream-one / stream-up)
 //   POST /grpc/<proto>/<service>/Tun   gRPC (Gun) transport
 //   /api/*                        panel API (session required)
-import { loadConfig, defaultConfig, saveConfig, parseCleanIPList, cleanIPListToText, cleanIPEntries, validSubCount, VERSION, PORT_LADDER_TLS, PORT_LADDER_PLAIN } from './config.js';
+import { loadConfig, defaultConfig, saveConfig, parseCleanIPList, cleanIPEntries, validSubCount, VERSION, PORT_LADDER_TLS, PORT_LADDER_PLAIN, EGRESS_PORTS_DEFAULT } from './config.js';
 import { verifyPassword, hashPassword, hashNeedsUpgrade, PASSWORD_MIN_LEN, signJwt, verifyJwt, revokeToken, sessionCookie, clearCookie, readSessionCookie, loginRateLimited, recordLoginFailure, recordLoginSuccess, rateLimited, recordFailure, recordSuccess, globalLoginLimited, recordGlobalLoginFailure } from './auth.js';
 import { t, validLang } from './i18n.js';
 import { StreamBuffer, handleProxySession } from './protocols/session.js';
@@ -43,7 +43,7 @@ const subHits = new Map();
 function sweepHits(map, now, ttl, cap) {
   if (map.size <= cap) return;
   for (const [k, v] of map) if (now - (v.at || 0) > ttl) map.delete(k);
-  while (map.size > 64) map.delete(map.keys().next().value);
+  while (map.size > cap) map.delete(map.keys().next().value);
 }
 function subLimited(ip, now = Date.now()) {
   const rec = subHits.get(ip);
@@ -269,9 +269,16 @@ const API_MAX_BODY = 64 * 1024;
 // the JSON is not an object. Never throws and never buffers past the cap.
 async function readJsonCapped(request, max = API_MAX_BODY) {
   const declared = Number(request.headers.get('content-length') || 0);
-  if (Number.isFinite(declared) && declared > max) return { tooLarge: true };
-  let text;
-  try { text = await request.text(); } catch { return { body: {} }; }
+  if (Number.isFinite(declared) && declared > max) {
+    // Drain the inbound body before answering 413 — an unread body resets
+    // the connection on some runtimes, which looks like a server crash.
+    try { await request.text(); } catch { /* best effort */ }
+    return { tooLarge: true };
+  }
+  let bytes;
+  try { bytes = await readCappedBody(request.body, max); } catch { return { tooLarge: true }; }
+  if (bytes === null) return { tooLarge: true };
+  let text = new TextDecoder().decode(bytes);
   if (typeof text !== 'string') return { body: {} };
   if (text.length > max) return { tooLarge: true };
   let parsed;
@@ -285,15 +292,15 @@ async function readCappedBody(body, max) {
   if (!body) return new Uint8Array(0);
   const reader = body.getReader();
   const chunks = [];
-  let total = 0;
+  let total = 0, over = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.length;
-    if (total > max) { try { await reader.cancel(); } catch { /* ignore */ } throw new Error('request body too large'); }
-    chunks.push(value);
+    if (total > max) { over = true; continue; }   // never cancel: an unread body resets the connection
+    if (!over) chunks.push(value);
   }
-  return concatBytes(...chunks);
+  return over ? null : concatBytes(...chunks);
 }
 async function handleDoh(request, cfg) {
   const url = new URL(request.url);
@@ -301,8 +308,8 @@ async function handleDoh(request, cfg) {
   const upstream = (cfg && cfg.dohUpstream) || 'https://cloudflare-dns.com/dns-query';
   try {
     if (request.method === 'POST') {
-      let body;
-      try { body = await readCappedBody(request.body, DOH_MAX_BODY); } catch { return json({ error: t(cfg.lang, 'errDohBodyTooLarge') }, 413); }
+      const body = await readCappedBody(request.body, DOH_MAX_BODY);
+      if (body === null) return json({ error: t(cfg.lang, 'errDohBodyTooLarge') }, 413);
       const res = await fetch(upstream, { method: 'POST', headers: { 'content-type': 'application/dns-message', accept: 'application/dns-message' }, body });
       return respond(res.body, res.status, { 'content-type': 'application/dns-message', 'cache-control': 'no-store' });
     }
@@ -380,6 +387,9 @@ async function handleApi(request, cfg, env, rest, auth = {}) {
     // v1.4.1 (M5): the plain ladder is the full PORT_LADDER_PLAIN, not
     // a hardcoded [80, 8080] — the constant was dead code until now.
     if (body.portsPlain !== undefined) cfg.portsPlain = portSel(body.portsPlain, PORT_LADDER_PLAIN);
+    // v1.5.9 (audit): the UI sends egressAllowAll but nothing read it — the
+    // checkbox silently did nothing. Coarse gate wins over the per-port lists.
+    if (typeof body.egressAllowAll === 'boolean') cfg.egressPorts = body.egressAllowAll ? null : [...EGRESS_PORTS_DEFAULT];
     if (typeof body.updateToken === 'string' && body.updateToken.trim()) cfg.updateToken = body.updateToken.trim();
     if (body.clearUpdateToken === true) cfg.updateToken = '';
     // v1.4.0 (A6): UI language, persisted in the panel config.
@@ -831,6 +841,8 @@ export default {
         // buy nothing. The per-IP limiter still bounds guessing.
         const legacyHash = hashNeedsUpgrade(cfg.adminPassHash);
         if (legacyHash && await globalLoginLimited(env.BVE_STORE)) return html(loginPage(loginCfg, t(loginLang, 'errTooManyAttempts')), 429);
+        const declaredLen = Number(request.headers.get('content-length') || 0);
+        if (Number.isFinite(declaredLen) && declaredLen > 8192) return html(loginPage(loginCfg), 413);
         const form = await request.formData().catch(() => null);
         const username = form?.get('username') || '';
         const password = form?.get('password') || '';
@@ -850,7 +862,7 @@ export default {
             const up = await hashPassword(String(password));
             // Re-read before writing so a setting changed in another tab
             // between this request's load and now is not clobbered.
-            const fresh = await loadConfig(env);
+            const fresh = await loadConfig(env, true);
             fresh.adminPassSalt = up.salt; fresh.adminPassHash = up.hash;
             await saveConfig(env, fresh);
           } catch { /* login still succeeds */ }
@@ -930,11 +942,22 @@ export default {
           cfg.warpAttemptAt = Date.now();
           const run = (async () => {
             try {
-              cfg.warp = await registerWarp(fetch);
+              const saved = await registerWarp(fetch);
+              // v1.5.9 (audit): re-read KV now instead of saving a stale
+              // snapshot — a settings change in another tab must not be
+              // clobbered (same lost-update class as the v1.4.2 H1 fix).
+              const fresh = await loadConfig(env, true);
+              fresh.warp = saved;
+              fresh.warpAttemptAt = Date.now();
+              await saveConfig(env, fresh);
             } catch {
-              cfg.warp = null;
+              try {
+                const fresh = await loadConfig(env, true);
+                fresh.warp = null;
+                fresh.warpAttemptAt = Date.now();
+                await saveConfig(env, fresh);
+              } catch { /* ignore */ }
             }
-            try { await saveConfig(env, cfg); } catch { /* a failed warp write is not fatal */ }
             finally { warpInFlight = false; }
           })();
           try {
@@ -974,4 +997,3 @@ export default {
     }).catch((e) => console.error('auto-update failed:', (e && e.message) || e)));
   },
 };
-export { cleanIPListToText, dec };

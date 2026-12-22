@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 
 import { md5, sha224Hex, sha256, toHex, enc, dec, concatBytes, parseUuid, formatUuid, b64decode } from '../src/util.js';
-import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX, MAX_CLEAN_IPS, KV_KEY, saveConfig, invalidateConfigCache, applyDefaults, WIZARD_URL, egressPortAllowed } from '../src/config.js';
+import { parseCleanIPList, cleanIPListToText, defaultConfig, validSubCount, subCountOptions, orderedCleanIPEntries, SUB_COUNT_MAX, MAX_CLEAN_IPS, KV_KEY, saveConfig, invalidateConfigCache, applyDefaults, WIZARD_URL, egressPortAllowed, EGRESS_PORTS_DEFAULT } from '../src/config.js';
 import { hashPassword, verifyPassword, signJwt, verifyJwt, revokeToken } from '../src/auth.js';
 import { evpBytesToKey, SsEncryptor, SsDecryptor, KEY_LEN } from '../src/protocols/ss.js';
 import { StreamBuffer, handleProxySession } from '../src/protocols/session.js';
@@ -947,7 +947,13 @@ test('v1.5.4 (P2-6): applyDefaults sanitises egressPorts and keeps an explicit n
   const a = applyDefaults({ ...defaultConfig(), egressPorts: [443, 'x', 70000, -1, 443] });
   assert.deepEqual(a.egressPorts, [443], 'only valid, deduped ports survive');
   assert.equal(applyDefaults({ ...defaultConfig(), egressPorts: null }).egressPorts, null, '"any port" survives as null');
-  assert.equal(applyDefaults({ ...defaultConfig(), egressPorts: undefined }).egressPorts, null, 'undefined becomes null (opt-in to any)');
+  // v1.5.9 (audit): a missing egressPorts now defaults to the standard
+  // ladder instead of null (which egressPortAllowed treats as allow-all).
+  assert.deepEqual(applyDefaults({ ...defaultConfig(), egressPorts: undefined }).egressPorts, [...EGRESS_PORTS_DEFAULT], 'undefined defaults to the standard ladder');
+  assert.equal(egressPortAllowed(443, applyDefaults({ ...defaultConfig(), egressPorts: undefined })), true, 'and still allows standard ports');
+  assert.equal(egressPortAllowed(9000, applyDefaults({ ...defaultConfig(), egressPorts: undefined })), false, 'and never allow-all');
+  // An explicit null is still the explicit opt-out.
+  assert.equal(applyDefaults({ ...defaultConfig(), egressPorts: null }).egressPorts, null, 'explicit null stays opt-in to any');
 });
 
 test('v1.5.4b: a corrupt egressPorts fails CLOSED, never back to "any port"', () => {

@@ -607,10 +607,9 @@ theme. All contrast checks rerun against the real shipped tokens (89/89 UI check
 `iv` → `https://iv.ivbve.workers.dev/` (clean, no random letters); the old random-named
 script `a556772a13d9` was deleted from the account. Because `workers.dev` always routes
 `<script>.<account-subdomain>.workers.dev`, a bare hostname cannot be produced on
-`workers.dev`; a Pages project `ivbve` was also created for a prefix-free mirror at
-`https://ivbve.pages.dev/` (deployment success confirmed by API; reachability from the
-authoring network was blocked locally by a `*.pages.dev` DNS filter, so verify it from a
-normal client).
+`workers.dev`. A prefix-free Pages mirror (`ivbve.pages.dev`) was created during testing and
+**has since been deleted** — that Cloudflare account now contains only the wizard Worker
+`iv` (verified: 0 Pages projects, 1 Worker script).
 
 **Offline release zips (v1.5.9):** `scripts/pack-release.mjs` packs:
 `bve-panel-1.5.9.zip` (standalone `install.mjs` + hardened `worker.js` + config template),

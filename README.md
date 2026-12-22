@@ -16,7 +16,6 @@ with no custom domain required. The source is open in this repository; every rel
 
 > ### 🚀 Install yours in about a minute
 > Open the wizard → **<https://iv.ivbve.workers.dev/>**
-> (prefix-free mirror: **<https://ivbve.pages.dev/>**)
 >
 > Paste your own Cloudflare API token, press **Install**, and the wizard creates the KV
 > namespace, seeds unique secrets, deploys the hardened panel Worker and gives you the panel
@@ -215,8 +214,31 @@ Requirements: Node.js 18+ (dev scripts use Node 20+ features where available) an
 
 Personal project of the owner. Reference projects keep their own licences (BPB: GPL-3.0,
 edgetunnel: GPL-2.0); bve is a clean-room implementation and contains no code copied from
-them. Design inspiration credits: [BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)
-and [edgetunnel](https://github.com/cmliu/edgetunnel).
+them.
+
+## Credits & thanks
+
+Places and people this project drew on, in no particular order:
+
+- **[BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)** — the
+  original "one Worker, one KV, a full panel" idea, the clean-IP list workflow, and the
+  Pages/Workers install ergonomics the wizard is modelled on.
+- **[edgetunnel](https://github.com/cmliu/edgetunnel)** — the single-file Worker edge
+  tunnel pattern that showed how far a Free-plan Worker can be pushed.
+- **[openclaw.ai](https://openclaw.ai/)** — the visual language for the panel and the
+  wizard: coral/orange accent, dot-grid backdrop, quiet typography, one accent per screen.
+- **Cloudflare Workers / KV / Pages API documentation** — the endpoint shapes, binding
+  metadata and deployment semantics every install path is built against.
+- **Xray-core, sing-box and mihomo** — the client config formats the subscription engine
+  targets; their schemas are the reason the output stays structurally equivalent across
+  variants.
+- **The clean-IP community lists** (ADD.txt-style pools) — the seed data behind the
+  in-browser clean-IP scan and the ranked clean-IP ordering.
+- **The BLA (blind-llm-agents) skill** — the hardening workflow (structural decoys,
+  manifest verification, balanced weave) that gates every release.
+- **Everyone who field-tested the wizard on fresh Cloudflare accounts** — the
+  propagation quirks, 1042/1101/530 edge answers and KV eventual-consistency behaviour
+  documented in `SECURITY-POSTURE.md` and `docs/SETUP.md` all came from those runs.
 
 ---
 

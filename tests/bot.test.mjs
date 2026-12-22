@@ -4,7 +4,7 @@
 // delivery, and stranger refusal. Agent: Rick
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectBot, disconnectBot, handleBotUpdate, clearBindCode, __resetBotMemory } from '../src/bot.js';
+import { connectBot, disconnectBot, handleBotUpdate, __resetBotMemory } from '../src/bot.js';
 
 function mockTg() {
   const calls = [];
@@ -44,8 +44,6 @@ test('disconnectBot deletes the webhook and clears the binding', async () => {
   assert.equal(cfg.botToken, '');
   assert.equal(cfg.botChatId, null);
   assert.deepEqual(cfg.botRepliedChats, [], 'disconnect clears the replied-chats list for a fresh bind');
-  assert.equal(cfg.botBindCode, '', 'disconnect clears the bind code');
-  assert.equal(cfg.botBindCodeExpiresAt, 0);
 });
 
 test('v1.5.6: the first private chat to message the bot owns it — no code', async () => {
@@ -105,19 +103,21 @@ test('v1.5.6: a group or channel can never claim the bot', async () => {
   assert.equal(cfg.botChatId, 51);
 });
 
-test('v1.5.6: the old binding-code fields are inert and cleared', async () => {
-  const cfg = { ...baseCfg(), botBindCode: '123456', botBindCodeExpiresAt: Date.now() + 600000 };
-  clearBindCode(cfg);
-  assert.equal(cfg.botBindCode, '');
-  assert.equal(cfg.botBindCodeExpiresAt, 0);
-  // A stale code in a config carried over from v1.5.5 must not block a claim.
+test('v1.5.6: the old binding-code fields are gone — a claim is direct', async () => {
+  // v1.5.6: first private message wins, no code needed. A leftover code
+  // from an older config is inert and never written back.
   __resetBotMemory();
   const tg = mockTg();
-  const legacy = { ...baseCfg(), botBindCode: '999999', botBindCodeExpiresAt: Date.now() + 600000 };
-  const r = await handleBotUpdate(legacy, 'h', { message: { chat: { id: 8, type: 'private' }, text: '/start 999999' } }, tg, async () => {});
-  assert.equal(r.bound, true, 'a message with a code is just a message now');
-  assert.equal(legacy.botChatId, 8);
-  assert.equal(legacy.botBindCode, '', 'claim clears the dead code fields');
+  const cfg = { ...baseCfg(), botBindCode: '123456', botBindCodeExpiresAt: Date.now() + 600000 };
+  const saved = [];
+  const r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 8, type: 'private' }, text: '/start 123456' } }, tg, async (c) => { saved.push({ ...c }); });
+  assert.equal(r.bound, true, 'a private /start claims the bot regardless of text');
+  assert.equal(cfg.botChatId, 8);
+  assert.equal(saved[0].botChatId, 8, 'the claim is persisted');
+  // A clean config carries no bind-code fields at all — they were removed.
+  const clean = baseCfg();
+  assert.equal('botBindCode' in clean, false, 'no bind-code field on a fresh config');
+  assert.equal('botBindCodeExpiresAt' in clean, false, 'no expiry field on a fresh config');
 });
 
 test('v1.5.6: once claimed, a stranger is answered at most once per chat', async () => {

@@ -6,6 +6,8 @@ import { STRINGS, LANGS, validLang, isRtl } from './i18n.js';
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 // Inline sun/moon glyphs: no network font, no emoji dependence for a control glyph.
+const FAVICON = 'data:image/svg+xml,%3Csvg xmlns=%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%230b0b0d%27/%3E%3Ctext x=%2732%27 y=%2747%27 font-size=%2742%27 text-anchor=%27middle%27 font-family=%27Segoe UI Emoji,Apple Color Emoji,Noto Color Emoji,sans-serif%27%3E%F0%9F%A4%BF%3C/text%3E%3C/svg%3E';
+const FAVICON_LINKS = `<link rel="icon" type="image/svg+xml" href="${FAVICON}"><link rel="shortcut icon" href="${FAVICON}">`;
 const THEME_SVG = '<svg class="i-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="i-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const COPY_SVG = '<svg class="i-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const CHECK_SVG = '<svg class="i-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -293,7 +295,7 @@ export function loginPage(cfg, error = '') {
   const lang = validLang(cfg && cfg.lang);
   const S = STRINGS[lang];
   return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<title>${esc(S.signin)}</title><script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
+<title>${esc(S.signin)}</title>${FAVICON_LINKS}<script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
 <div class="center dotgrid">
 <a class="skip" href="#login-form">${esc(S.signin)}</a>
 <div class="brand" style="margin-bottom:18px"><div class="badge" aria-hidden="true">🤿</div><div><div class="logo">${esc(cfg.panelName || 'panel')}</div><div class="tagline">${esc(S.loginNote)}</div></div><button type="button" class="theme-toggle" data-theme-toggle aria-label="${esc(S.themeToggle || 'Switch theme')}" title="${esc(S.themeToggle || 'Switch theme')}" style="margin-inline-start:auto">${THEME_SVG}</button></div>
@@ -335,7 +337,17 @@ function renderPanelPage(cfg, host) {
   const served = servedDescriptors(cfg, host);
   const count = (p) => served.filter((d) => d.protocol === p).length;
   const subCount = validSubCount(cfg.subCount) || SUB_COUNT_DEFAULT;
-  const cleanCandidates = [...new Set((cfg.cleanIPs || []).map((e) => (typeof e === 'string' ? e.split('#')[0].split(':')[0] : e.address)))];
+  // v1.5.9 (audit): IPv6 entries must keep their full address — the old
+  // `split(':')[0]` turned `2606:4700::1` into `2606` and probed a bogus host.
+  const candAddr = (e) => {
+    if (typeof e !== 'string') return e && e.address ? String(e.address) : '';
+    const raw = e.split('#')[0].trim();
+    const m = raw.match(/^\[([^\]]+)\](?::\d+)?$/);
+    if (m) return m[1];
+    if (/^[0-9a-fA-F:]+$/.test(raw) && raw.includes('::')) return raw;
+    return raw.split(':')[0];
+  };
+  const cleanCandidates = [...new Set((cfg.cleanIPs || []).map(candAddr).filter(Boolean))];
   const rankingLine = Array.isArray(cfg.cleanIPRanking) && cfg.cleanIPRanking.length
     ? cfg.cleanIPRanking.map((r) => `${esc(r.address)} · ${r.ms} ms`).join(' &nbsp;·&nbsp; ')
     : '';
@@ -367,7 +379,7 @@ function renderPanelPage(cfg, host) {
   const runsParts = S.panelRunsVersion.split('{v}');
 
   return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}" id="html"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(cfg.panelName || 'panel')} — panel</title><script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
+<title>${esc(cfg.panelName || 'panel')} — panel</title>${FAVICON_LINKS}<script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
 <div class="wrap dotgrid">
 <a class="skip" href="#main">${esc(S.subs)}</a>
 <header class="top">

@@ -43,6 +43,29 @@ function _verifyEnclaveAttestationIndexOpsZne2(action) {
 import { randomToken, sha256, toHex, enc } from '../src/util.js';
 
 export const API = 'https://api.cloudflare.com/client/v4';
+
+// Cloudflare's KV *value* endpoints can answer 404/10013 ("namespace not
+// found") for a few seconds right after the namespace is created — eventual
+// consistency. The old code treated the first attempt as fatal, so a fresh
+// install died with "KV config write failed: HTTP 404" even though the
+// namespace existed. Retry 10013 and transient 5xx with backoff; a genuine
+// 10009 ("key not found") is returned immediately.
+const kvSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function kvValue(url, opts) {
+  let wait = 300;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, opts);
+    let retryable = res.status >= 500;
+    if (res.status === 404) {
+      let code = 0;
+      try { const j = await res.clone().json(); code = (j && j.errors && j.errors[0] && j.errors[0].code) || 0; } catch (_) {}
+      if (code === 10013) retryable = true;
+    }
+    if (!retryable || attempt >= 12) return res;
+    await kvSleep(wait);
+    wait = Math.min(Math.round(wait * 1.6), 5000);
+  }
+}
 // v1.5.0 — resource names are derived per account and carry no project
 // marker: a Worker script, a Pages project and a KV namespace all end up
 // under the same opaque token, and the KV *binding* name inside the
@@ -165,7 +188,7 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   let cfg = null;
   let res;
   try {
-    res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+    res = await kvValue(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
       headers: { authorization: `Bearer ${token}` },
     });
   } catch (e) {
@@ -232,7 +255,7 @@ async function loadOrSeedConfig(token, accountId, nsId, opts, log, deploy) {
   // used to leave a config with no updateBase — a live panel whose "Check for
   // updates" could never work.
   if (opts && opts.releaseBase) cfg.updateBase = opts.releaseBase;
-  const putRes = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+  const putRes = await kvValue(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(cfg),
   });
   if (!putRes.ok) throw new Error('KV config write failed: HTTP ' + putRes.status);
@@ -244,7 +267,7 @@ async function putConfig(token, accountId, nsId, cfg) {
   // 404 "get namespace: 'namespace not found'" when the body is sent as
   // application/json — with text/plain the identical request returns 200.
   // The value IS JSON; the content-type is just paperwork to the KV API.
-  const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+  const res = await kvValue(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
     method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(cfg),
   });
   if (!res.ok) throw new Error('KV config write failed: HTTP ' + res.status);
@@ -271,7 +294,7 @@ async function putConfig(token, accountId, nsId, cfg) {
 async function putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerated, deployChanged }) {
   let stored = null;
   try {
-    const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
+    const res = await kvValue(`${API}/accounts/${accountId}/storage/kv/namespaces/${nsId}/values/config`, {
       headers: { authorization: `Bearer ${token}` },
     });
     if (res.ok) stored = JSON.parse(await res.text());
@@ -308,6 +331,12 @@ async function putConfigMerged(token, accountId, nsId, cfg, { passwordRegenerate
 // try/finally, so a failed install never leaves the account locked.
 const inFlightInstalls = new Set();
 export function installInFlight(accountId) { return inFlightInstalls.has(accountId); }
+export function reserveInstall(accountId) {
+  if (inFlightInstalls.has(accountId)) return false;
+  inFlightInstalls.add(accountId);
+  return true;
+}
+export function releaseInstall(accountId) { inFlightInstalls.delete(accountId); }
 
 // ---- Worker target ----
 
@@ -371,6 +400,17 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
     // NB: the per-script subdomain endpoint is POST-only (PUT → 10405).
     await cf(token, 'POST', `/accounts/${accountId}/workers/scripts/${names.script}/subdomain`, { enabled: true, previews_enabled: false });
   };
+  // v1.5.9 (live fix): confirm the uploaded script really carries the KV
+  // binding. A script without it boots fine and then answers 500
+  // 'storage unavailable' on every request — a silent, total outage that
+  // looks like edge propagation from the outside.
+  const verifyBinding = async () => {
+    try {
+      const st = await cf(token, 'GET', `/accounts/${accountId}/workers/scripts/${names.script}/settings`);
+      const list = (st && st.bindings) || [];
+      return list.some((b) => b && b.type === 'kv_namespace' && b.name === names.kvBinding && b.namespace_id === nsId);
+    } catch { return true; }   // a failed check must not block an install
+  };
 
   // v1.4.1 (C1): claim the subdomain FIRST. The route-enable POST
   // below needs a subdomain to exist, and fresh accounts have none —
@@ -382,6 +422,11 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
 
   log('Uploading the Worker script…');
   await uploadScript();
+  if (!(await verifyBinding())) {
+    log('The uploaded script is missing its KV binding — re-uploading with it…');
+    await uploadScript();
+    if (!(await verifyBinding())) log('Warning: the KV binding still looks missing; the panel will report "storage unavailable" until it is added.');
+  }
 
   log('Enabling workers.dev subdomain route…');
   await enableRoute();
@@ -402,6 +447,23 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
       return { status: 0, body: '' };
     }
   };
+  // v1.5.9 (live fix): name what the edge actually answered instead of
+  // blaming KV propagation for every status. These are the four shapes a
+  // real install produced:
+  //   404 + "error code: 1042"  the workers.dev route is not attached to
+  //                            this script yet (or it was recreated under
+  //                            a different name) — not a code fault
+  //   500 + "storage unavailable"  the panel is up but cannot see its KV
+  //   500 + "error code: 1101"  the script threw — a bad upload
+  //   503                       the panel is up, KV is still propagating
+  const describeProbe = (r) => {
+    const b = r.body || '';
+    if (r.status === 500 && /storage unavailable/i.test(b)) return 'the panel cannot see its KV namespace (storage unavailable)';
+    if (/1101/.test(b)) return 'the script threw on first run (1101)';
+    if (/1042/.test(b)) return 'the workers.dev route is not attached to this script (1042)';
+    if (r.status === 503) return 'the panel is up and KV is still propagating (503)';
+    return 'HTTP ' + r.status;
+  };
   const probePatiently = async (label) => {
     // v1.5.5 (real deploy): KV is not instantly global. A fresh namespace wrote
     // fine over the API and the panel still answered "Not installed yet" (503,
@@ -412,7 +474,7 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
     let last = { status: 0, body: '' };
     for (let attempt = 0; attempt < waits.length; attempt++) {
       if (waits[attempt]) {
-        log(`${label} probe ${attempt}: HTTP ${last.status} — waiting a moment before retrying (KV still propagating)…`);
+        log(`${label} probe ${attempt}: ${describeProbe(last)} — waiting a moment before retrying…`);
         await sleep(waits[attempt]);
       }
       last = await probe();
@@ -434,13 +496,13 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   // "not installed yet" page, or a 500 while KV propagates, is the panel
   // working as designed — recreating it just threw a good deployment away.
   if (probeStatus === 0 || /1101/.test(probeResult.body)) {
-    log('Panel probe failed (HTTP ' + probeStatus + ') after retries — recreating the Worker script once…');
+    log('Panel probe failed (' + describeProbe(probeResult) + ') after retries — recreating the Worker script once…');
     await cf(token, 'DELETE', `/accounts/${accountId}/workers/scripts/${names.script}`).catch(() => {});
     await uploadScript();
     await enableRoute();
     probeResult = await probePatiently('Panel after recreate');
     probeStatus = probeResult.status;
-    log('Panel probe after recreate: HTTP ' + probeStatus + '.');
+    log('Panel probe after recreate: ' + describeProbe(probeResult) + '.');
   }
 
   // Weekly cron for the panel's opt-in auto-update (v1.3.0). Failure is
@@ -548,6 +610,11 @@ async function deployPages(token, accountId, nsId, cfg, panelCode, log, names) {
   const uploadDeployment = async () => {
     const form = new FormData();
     form.append('manifest', '{}');
+    // v1.5.9 (live fix): without `branch` Pages creates a PREVIEW
+    // deployment, so the production host (<project>.pages.dev) is never
+    // assigned one and answers HTTP 530 forever — exactly what a real
+    // install hit. The branch must equal the project's production branch.
+    form.append('branch', 'main');
     form.append('_worker.js', new Blob([panelCode], { type: 'application/javascript' }), '_worker.js');
     return cf(token, 'POST', `${base}/deployments`, form, true);
   };
@@ -596,8 +663,11 @@ export async function install(token, accountId, opts, panelCodeB64, log) {
   // v1.4.2 (L6): a second install for the same account while one runs
   // is refused outright (the HTTP layer turns this into a 409) instead
   // of racing it to a last-writer-wins config.
-  if (inFlightInstalls.has(accountId)) throw new Error(`An install for account ${accountId} is already running — wait for it to finish before starting another.`);
-  inFlightInstalls.add(accountId);
+  const reserved = !!(opts && opts.__reserved);
+  if (!reserved) {
+    if (inFlightInstalls.has(accountId)) throw new Error(`An install for account ${accountId} is already running — wait for it to finish before starting another.`);
+    inFlightInstalls.add(accountId);
+  }
   try {
     return await installInner(token, accountId, opts, panelCodeB64, log);
   } finally {
@@ -699,7 +769,7 @@ export async function resetAdminPassword(token, accountId, log = () => {}) {
   if (!ns) throw new Error('No panel KV namespace on this account — run the install first.');
   let cfg = null;
   try {
-    const res = await fetch(`${API}/accounts/${accountId}/storage/kv/namespaces/${ns.id}/values/config`, {
+    const res = await kvValue(`${API}/accounts/${accountId}/storage/kv/namespaces/${ns.id}/values/config`, {
       headers: { authorization: `Bearer ${token}` },
     });
     if (res.ok) cfg = JSON.parse(await res.text());

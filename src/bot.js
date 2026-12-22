@@ -116,10 +116,6 @@ const WARPS_KEYBOARD = {
 // What still matters is kept: an existing owner is never replaced, and a group
 // or channel can never claim, so a link to the bot cannot be turned into a
 // broadcast target.
-export function clearBindCode(cfg) {
-  cfg.botBindCode = '';
-  cfg.botBindCodeExpiresAt = 0;
-}
 
 export async function connectBot(cfg, host, fetchImpl) {
   if (!cfg.botToken) throw new Error('paste a bot token first');
@@ -130,7 +126,6 @@ export async function connectBot(cfg, host, fetchImpl) {
     url, secret_token: cfg.botSecret, allowed_updates: ['message', 'callback_query'],
   });
   cfg.botUsername = me.username || '';
-  clearBindCode(cfg);
   return { username: cfg.botUsername, webhook: url };
 }
 
@@ -141,7 +136,6 @@ export async function disconnectBot(cfg, fetchImpl) {
   cfg.botChatId = null;
   cfg.botUsername = '';
   cfg.botRepliedChats = [];
-  clearBindCode(cfg);
 }
 
 // ---------- command implementations ----------
@@ -325,7 +319,6 @@ export async function handleBotUpdate(cfg, host, update, fetchImpl, save, deps =
       return { unbound: true, group: true };
     }
     cfg.botChatId = chatId;
-    clearBindCode(cfg);
     await save(cfg);
     await send('✅ This chat now owns the bot.\n\nLinks stay in the panel: ' + panelBase(cfg, host) + '/', MAIN_MENU);
     return { bound: true };
@@ -356,7 +349,7 @@ export async function handleBotUpdate(cfg, host, update, fetchImpl, save, deps =
       if (a === 'warp') return void (await send(`<b>Warp</b>\n${cfg.warp ? 'configured' : 'not configured'}`, WARPS_KEYBOARD)), { menu: 'warp' };
       if (a === 'cleanip') return void (await send(cleanIpText(cfg), MAIN_MENU)), { cleanip: true };
       if (a === 'status') return void (await send(statusText(cfg, host), MAIN_MENU)), { status: true };
-      if (a === 'update') return void (await send(updateText(cfg, deps), MAIN_MENU)), { update: true };
+      if (a === 'update') return void (await send(updateText(cfg), MAIN_MENU)), { update: true };
       if (a === 'help' || a === 'main') return void (await send(a === 'help' ? HELP_TEXT : '<b>Menu</b>', MAIN_MENU)), { menu: 'main' };
       return { unknown: true };
     }
@@ -512,7 +505,7 @@ export async function handleBotUpdate(cfg, host, update, fetchImpl, save, deps =
         return { update: 'apply', ...r };
       } catch (e) { await send('⚠️ ' + esc(String((e && e.message) || e)), MAIN_MENU); return { update: 'error' }; }
     }
-    await send(updateText(cfg, deps), MAIN_MENU);
+    await send(updateText(cfg), MAIN_MENU);
     return { update: 'status' };
   }
   if (cmd === 'lang') {
@@ -552,7 +545,7 @@ function cleanIpText(cfg) {
   return `<b>Clean IPs</b> (${eps.length})\n` + (lines.join('\n') || '—') + ranked;
 }
 
-function updateText(cfg, deps) {
+function updateText(cfg) {
   return [
     '<b>Update</b>',
     `current: <code>${esc(VERSION)}</code>`,

@@ -16,7 +16,7 @@
 // order, never simulated.
 import { PAGE } from './page.js';
 import { FAVICON_SVG } from './icon.js';
-import { verifyToken, install, installInFlight, resetAdminPassword, decodePanelCode } from './installer.js';
+import { verifyToken, install, installInFlight, reserveInstall, releaseInstall, resetAdminPassword, decodePanelCode } from './installer.js';
 import { PANEL_CODE_B64 } from './panel-bundle.js';
 import { VERSION } from '../src/config.js';
 
@@ -299,10 +299,15 @@ export default {
       // v1.4.2 (L6): a second install for the same account while one
       // runs is a 409, not a second concurrent install. page.js already
       // renders a non-NDJSON JSON error (j.error) in the terminal.
-      if (installInFlight(accountId)) {
+      if (!reserveInstall(accountId)) {
         return json({ ok: false, error: `An install for this account is already running — wait for it to finish before starting another.` }, 409);
       }
-      return installStream(token, accountId, { ...data, releaseBase: releasePrefix(env) ? 'https://' + url.host + releasePrefix(env) : '' });
+      try {
+        return installStream(token, accountId, { ...data, releaseBase: 'https://' + url.host + (releasePrefix(env) || '/releases'), __reserved: true });
+      } catch (e) {
+        releaseInstall(accountId);
+        throw e;
+      }
     }
     return new Response('404 Not Found', { status: 404, headers: { 'content-type': 'text/plain', ...SECURITY_HEADERS } });
   },

@@ -17,9 +17,10 @@ Agent: Rick
 - **Theme:** panel, wizard and site moved back to the coral/orange-red palette
   (dark `#f5654a`, light `#b23a28` for WCAG AA; secondary amber `#f6a94a`/`#b45309`).
 - **Clean wizard address:** wizard deployed as script `iv` →
-  `https://iv.ivbve.workers.dev/`; old random-named script deleted. A prefix-free
-  Pages project `ivbve` was also created (`https://ivbve.pages.dev/`). Note:
+  `https://iv.ivbve.workers.dev/`; old random-named script deleted. Note:
   `workers.dev` cannot serve a bare `<subdomain>.workers.dev` without a script label.
+  A prefix-free Pages mirror was tried and then **removed** — that account now holds only
+  the wizard Worker `iv`, nothing else.
 - **Release zips + tooling:** `npm run pack:release` builds
   `bve-panel-1.5.9.zip`, `bve-wizard-1.5.9.zip`, `bve-1.5.9-source.zip` and
   `SHA256SUMS.txt`; the packer validates each bundle against its BLA manifest

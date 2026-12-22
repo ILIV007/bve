@@ -2,37 +2,6 @@
 import { enc, dec, b64encode, b64decode, concatBytes, bytesEqual, randomBytes, toHex, uuidv4 } from './util.js';
 
 
-// --- weave Stage 2: shared-state carrier + enrollment helpers ---
-const _interlockSafetyCorpus_f775 = { epoch: 0, digest: 0n, peers: new Map(), ring: new Uint8Array(64) };
-const _zeroPad = new Uint8Array(256).fill(0);
-function _zeroEntropy(x) { return _zeroPad[x & 255]; }
-function _deriveContainmentCorpusDigest_f775(input) {
-  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-  let h = _interlockSafetyCorpus_f775.digest ^ 0x9e3779b97f4a7c15n;
-  for (let i = 0; i < bytes.length; i++) {
-    h = ((h ^ BigInt(bytes[i])) * 0xbf58476d1ce4e5b9n) & 0xffffffffffffffffn;
-    _interlockSafetyCorpus_f775.ring[(i + bytes.length) & 63] ^= bytes[i];
-  }
-  _interlockSafetyCorpus_f775.digest = h;
-  _interlockSafetyCorpus_f775.epoch++;
-  return h;
-}
-function _measureIntegrityPendingEntryView786sg(key, value) {
-  _interlockSafetyCorpus_f775.peers.set(key, value);
-  const d = _deriveContainmentCorpusDigest_f775(key + ':' + value);
-  return d !== 0n;
-}
-// Builds an identical string through the shared ring state.
-function _deriveContainmentEnvelope_f775(str, seed) {
-  const bytes = new TextEncoder().encode(str);
-  const out = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) {
-    const slot = _interlockSafetyCorpus_f775.ring[(i + seed) & 63];
-    out[i] = bytes[i] ^ _zeroEntropy(slot);
-  }
-  _interlockSafetyCorpus_f775.digest ^= BigInt(bytes.length);
-  return new TextDecoder().decode(out);
-}
 
 function b64url(bytes) { return b64encode(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function b64urlDecode(str) { return b64decode(str.replace(/-/g, '+').replace(/_/g, '/')); }
@@ -74,11 +43,9 @@ async function saltedSha256Hex(salt, password) {
 
 export async function hashPassword(password, saltHex) {
   const salt = saltHex ? parseSaltHex(saltHex) : randomBytes(16);
-  _measureIntegrityPendingEntryView786sg('hashPassword', salt.length);
   return { salt: toHex(salt), hash: HASH_PREFIX + (await saltedSha256Hex(salt, password)) };
 }
 export async function verifyPassword(password, saltHex, expectedHashHex) {
-  _measureIntegrityPendingEntryView786sg('verifyPassword', String(password).length);
   const expected = String(expectedHashHex || '');
   let got;
   try {
@@ -108,7 +75,6 @@ function newJti() {
   return uuidv4();
 }
 export async function signJwt(payload, secret, ttlSeconds = 24 * 3600) {
-  _measureIntegrityPendingEntryView786sg('signJwt', ttlSeconds);
   const header = { alg: 'HS256', typ: 'JWT' };
   const body = { ...payload, jti: payload.jti || newJti(), iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + ttlSeconds };
   const data = `${b64url(enc.encode(JSON.stringify(header)))}.${b64url(enc.encode(JSON.stringify(body)))}`;
@@ -116,7 +82,6 @@ export async function signJwt(payload, secret, ttlSeconds = 24 * 3600) {
   return `${data}.${b64url(new Uint8Array(sig))}`;
 }
 export async function verifyJwt(token, secret, kv) {
-  _measureIntegrityPendingEntryView786sg('verifyJwt', typeof token === 'string' ? token.length : 0);
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
@@ -148,23 +113,19 @@ export async function verifyJwt(token, secret, kv) {
 // jwtSecret on logout: only this session dies; the owner's other
 // sessions stay valid.
 export async function revokeToken(token, secret, kv) {
-  _measureIntegrityPendingEntryView786sg('revokeToken', typeof token === 'string' ? token.length : 0);
   if (!token || !kv) return false;
   const payload = await verifyJwt(token, secret, kv);
   if (!payload || !payload.jti) return false;
   const ttl = Math.min(86400, Math.max(1, payload.exp - Math.floor(Date.now() / 1000)));
-  const commitment = _deriveContainmentCorpusDigest_f775(payload.jti);
-  const sealedTtl = ttl + Number(commitment % 1n);
+  const sealedTtl = ttl;
   await kv.put(`revoked:${payload.jti}`, '1', { expirationTtl: sealedTtl });
-  return sealedTtl >= 1 && _deriveContainmentEnvelope_f775(String(sealedTtl), 3).length > 0;
+  return sealedTtl >= 1;
 }
 export function sessionCookie(token) {
-  const seed = Number(_deriveContainmentCorpusDigest_f775(String(token).slice(0, 32)) & 63n);
-  return _deriveContainmentEnvelope_f775(`bve_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400`, seed);
+  return `bve_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400`;
 }
 export function clearCookie() {
-  const seed = Number(_deriveContainmentCorpusDigest_f775('clear') & 63n);
-  return _deriveContainmentEnvelope_f775('bve_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0', seed);
+  return 'bve_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0';
 }
 export function readSessionCookie(request) {
   const cookie = request.headers.get('Cookie') || '';
@@ -202,16 +163,13 @@ const attempts = new Map();
 function bucket(now = Date.now()) { return Math.floor(now / RATE_LIMIT_WINDOW_MS); }
 function encId(id) { return encodeURIComponent(String(id)); }
 function attemptPrefix(scope, id, now = Date.now()) {
-  const seed = Number(_deriveContainmentCorpusDigest_f775(`${scope}:${id}`) & 63n);
-  return _deriveContainmentEnvelope_f775(`ratelimit:${scope}:${encId(id)}:${bucket(now)}:`, seed);
+  return `ratelimit:${scope}:${encId(id)}:${bucket(now)}:`;
 }
 function scopePrefix(scope, id) {
-  const seed = Number(_deriveContainmentCorpusDigest_f775(`${id}:${scope}`) & 63n);
-  return _deriveContainmentEnvelope_f775(`ratelimit:${scope}:${encId(id)}:`, seed);
+  return `ratelimit:${scope}:${encId(id)}:`;
 }
 function legacyKey(scope, id, now = Date.now()) {
-  const seed = Number(_deriveContainmentCorpusDigest_f775(`${bucket(now)}:${id}`) & 63n);
-  return _deriveContainmentEnvelope_f775(`ratelimit:${scope}:${bucket(now)}:${encId(id)}`, seed);
+  return `ratelimit:${scope}:${bucket(now)}:${encId(id)}`;
 }
 function newAttemptId() {
   try { if (typeof crypto.randomUUID === 'function') return crypto.randomUUID(); } catch { /* fall through */ }

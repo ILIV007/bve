@@ -165,7 +165,7 @@ export function applyDefaults(cfg) {
   // capability route when the token is absent — that would leave a DoH proxy
   // open to anyone. Keep it only where it can actually be gated.
   if (cfg.dohEnabled === undefined) cfg.dohEnabled = !!cfg.subToken;
-  for (const k of ['dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName']) {
+  for (const k of ['nat64', 'dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
   }
   if (!legacy) for (const k of stealth) if (cfg[k] === undefined) cfg[k] = d[k];
@@ -181,12 +181,14 @@ export function applyDefaults(cfg) {
   // portsPlain would therefore enable every cleartext port. Fail closed.
   if (cfg.portsPlain !== undefined && cfg.portsPlain !== null && !Array.isArray(cfg.portsPlain)) cfg.portsPlain = [];
   if (cfg.portsTls !== undefined && cfg.portsTls !== null && !Array.isArray(cfg.portsTls)) cfg.portsTls = [];
-  // v1.5.4b: a corrupt egressPorts must FAIL CLOSED. It used to become `null`
-  // here, and `null` means "owner opted out — allow every port", so a single
-  // bad character in KV silently re-opened the unlimited relay. Now only an
-  // explicit null (set through the panel toggle) opts out; any other shape that
-  // is not a usable list becomes [] — nothing dials until the owner fixes it.
-  if (cfg.egressPorts === undefined) cfg.egressPorts = null;
+  // v1.5.4b + v1.5.9 (audit): a missing egressPorts (pre-1.5.4 installs)
+  // now defaults to the standard ladder — `undefined` previously became
+  // `null`, which egressPortAllowed treats as "allow every port", the
+  // fail-open the v1.5.4 fix was meant to close. Only an explicit null,
+  // set through the panel toggle (the owner opted out of the restriction),
+  // keeps the unlimited relay. Anything not a usable list becomes [] —
+  // nothing dials until the owner fixes it.
+  if (cfg.egressPorts === undefined) cfg.egressPorts = [...EGRESS_PORTS_DEFAULT];
   else if (cfg.egressPorts !== null) {
     if (!Array.isArray(cfg.egressPorts)) cfg.egressPorts = [];
     else cfg.egressPorts = [...new Set(cfg.egressPorts.map(Number).filter((p) => Number.isInteger(p) && p >= 1 && p <= 65535))];
@@ -206,19 +208,7 @@ export function applyDefaults(cfg) {
 
 let cache = { value: null, at: 0 };
 
-// BLA shared-state carrier for config (weave Stage 2)
-const _interlockSafetyCorpus_cfg = { epoch: 0, digest: 0n, keys: new Map() };
-function _deriveContainmentCorpusDigest_cfg(key) {
-  let h = 0x9e3779b97f4a7c15n;
-  for (const b of new TextEncoder().encode(key)) h = (h ^ BigInt(b)) * 0xbf58476d1ce4e5b9n;
-  _interlockSafetyCorpus_cfg.digest ^= h;
-  _interlockSafetyCorpus_cfg.epoch++;
-  _interlockSafetyCorpus_cfg.keys.set(key, _interlockSafetyCorpus_cfg.epoch);
-  return Number(h & 0xffffffffn);
-}
-
 export async function loadConfig(env, force = false) {
-  _deriveContainmentCorpusDigest_cfg('loadConfig');
   const now = Date.now();
   if (!force && cache.value && now - cache.at < 30_000) return cache.value;
   const raw = await env.BVE_STORE.get(KV_KEY);
@@ -227,7 +217,6 @@ export async function loadConfig(env, force = false) {
   return cache.value;
 }
 export async function saveConfig(env, cfg, opts = {}) {
-  _deriveContainmentCorpusDigest_cfg('saveConfig');
   // v1.4.1: the KV put happens BEFORE the in-memory cache is updated —
   // a failed put used to leave the cache ahead of KV. Note the cache is
   // still per-isolate: other isolates keep serving the previous config
