@@ -534,10 +534,14 @@ ${cfg.updateToken ? `<button class="ghost" id="updRemoveBtn" data-i18n="tokenRem
 <div class="row" style="margin-top:12px"><button id="botConnectBtn" data-i18n="botConnect">🔗 ${esc(S.botConnect)}</button><button class="ghost" id="botDisconnectBtn" data-i18n="botDisconnect">✂️ ${esc(S.botDisconnect)}</button><span class="mut" id="botMsg"></span></div>
 <p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p>
 ${cfg.botToken && !cfg.botChatId ? `<p class="mut" style="margin:6px 0 0">${esc(S.botBindCodeHint || 'Send any message to @' + (cfg.botUsername || 'your bot') + ': the first private chat to message it becomes the owner.')}</p>` : ''}</div>
-<!-- docs link: project site (setup, zip upload, config, FAQ) -->
+${/* v1.5.9 (abuse posture): the docs card used to hardcode the project's
+   public site, which linked every deployment straight to a page that
+   explains exactly what the panel does — the strongest attribution
+   signal the panel had. It is off unless the owner sets guidesUrl. */
+cfg.guidesUrl ? `<!-- optional docs link -->
 <div class="card" style="margin-top:14px"><h2>📘 <span data-i18n="guides">${esc(S.guides)}</span></h2>
 <p class="mut" style="margin:0 0 10px" data-i18n="guidesNote">${esc(S.guidesNote)}</p>
-<a href="https://iliv007.github.io/bve/" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--acc);font-size:13px;font-weight:700;text-decoration:none"><span data-i18n="guides">${esc(S.guides)}</span> ↗</a></div></section>
+<a href="${esc(cfg.guidesUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--acc);font-size:13px;font-weight:700;text-decoration:none"><span data-i18n="guides">${esc(S.guides)}</span> ↗</a></div>` : ''}
 
 </main>
 <footer>🤿 ${esc(cfg.panelName || 'panel')} — personal panel<br><span data-i18n="channelLine">${esc(S.channelLine)}</span></footer>

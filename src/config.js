@@ -121,6 +121,10 @@ export function defaultConfig() {
     // v1.3.0 — in-panel updates. The token lives ONLY in this KV config
     // (single-user panel); it is never baked into the Worker code.
     updateToken: '',
+    // v1.5.9 (abuse posture): empty = the docs card is not rendered at
+    // all. A hardcoded public project URL linked every deployment to a
+    // page describing exactly what the panel is.
+    guidesUrl: '',
     autoUpdate: false,
     // Filled by the wizard at install: {target:'worker'|'pages',
     // accountId, project?} — the panel needs it to re-upload itself.
@@ -165,7 +169,7 @@ export function applyDefaults(cfg) {
   // capability route when the token is absent — that would leave a DoH proxy
   // open to anyone. Keep it only where it can actually be gated.
   if (cfg.dohEnabled === undefined) cfg.dohEnabled = !!cfg.subToken;
-  for (const k of ['nat64', 'dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName']) {
+  for (const k of ['nat64', 'dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName', 'guidesUrl']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
   }
   if (!legacy) for (const k of stealth) if (cfg[k] === undefined) cfg[k] = d[k];
