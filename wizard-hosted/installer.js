@@ -108,10 +108,18 @@ export async function cf(token, method, path, body, isForm = false) {
   try { json = JSON.parse(text); } catch { json = { success: false, errors: [{ message: text.slice(0, 300) }] }; }
   if (!res.ok || json.success === false) {
     const msg = (json.errors || []).map((e) => e.message).join('; ') || `HTTP ${res.status}`;
-    const err = new Error(`Cloudflare API ${method} ${path.split('?')[0]}: ${msg}`);
+    // v1.5.9: Cloudflare refuses a blocked project/account with a plain
+    // message ("Your Pages project has been blocked. Contact
+    // abusereply@cloudflare.com."). Name that for what it is and say the
+    // only fix — retrying the same account can never lift it.
+    const blocked = /blocked|abusereply|abuse reply|suspended|banned|violat/i.test(msg);
+    const err = new Error(`Cloudflare API ${method} ${path.split('?')[0]}: ${msg}` + (blocked
+      ? ' — Cloudflare has RESTRICTED this project/account (abuse). Nothing in the installer can lift that: create a NEW Cloudflare account (new email) and install there, or email abusereply@cloudflare.com.'
+      : ''));
     // v1.4.1: callers need the status to tell "not found" (swallow) from
     // a real failure (rethrow) — e.g. findOrCreateProject's GET.
     err.status = res.status;
+    err.blocked = blocked;
     throw err;
   }
   return json.result;
@@ -459,6 +467,10 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   const describeProbe = (r) => {
     const b = r.body || '';
     if (r.status === 500 && /storage unavailable/i.test(b)) return 'the panel cannot see its KV namespace (storage unavailable)';
+    // v1.5.9: "error code: 1101" with nothing else is Cloudflare's edge error,
+    // not the panel's page — the script never ran. An abuse-blocked Worker
+    // answers exactly like this, so it must not be reported as a KV wait.
+    if (/^error code: 1101\b/.test(b)) return 'Cloudflare edge error 1101 (the script is not being run)';
     if (/1101/.test(b)) return 'the script threw on first run (1101)';
     if (/1042/.test(b)) return 'the workers.dev route is not attached to this script (1042)';
     if (r.status === 503) return 'the panel is up and KV is still propagating (503)';
@@ -542,7 +554,7 @@ async function deployWorker(token, accountId, nsId, cfg, panelCode, log, account
   } else {
     log('Auto-update is off, so no schedule was installed. Turning it on in the panel adds one.');
   }
-  return { panelUrl, probeStatus };
+  return { panelUrl, probeStatus, probeDetail: describeProbe({ status: probeStatus, body: (probeResult && probeResult.body) || '' }), probeBody: (probeResult && probeResult.body) || '' };
 }
 
 // ---- Pages target ----
@@ -715,7 +727,12 @@ async function installInner(token, accountId, opts, panelCodeB64, log) {
   // "credentials unchanged". The seeded config already carries deploy +
   // updateBase (v1.5.5), so a retry after this error finishes cleanly.
   if (deployed.probeStatus !== 200 && deployed.probeStatus !== 302) {
-    throw new Error(`Panel did not answer after install (final probe: HTTP ${deployed.probeStatus} at ${deployed.panelUrl}) — the code and the config are in place; this is usually KV still propagating. Open the URL in a minute; re-running the wizard finishes the install without touching your settings.`);
+    {
+      const blockedLook = /1101/.test(deployed.probeBody || '');
+      throw new Error(`Panel did not answer after install (final probe: HTTP ${deployed.probeStatus} at ${deployed.panelUrl} — ${deployed.probeDetail || 'no detail'}). ` + (blockedLook
+        ? 'Cloudflare is refusing to run the script: the upload was accepted, a delete + fresh upload changed nothing, and the same code answered earlier — that is how an abuse-limited account behaves. Check your email and the Cloudflare dashboard for an abuse notice (or write to abusereply@cloudflare.com). Re-running the wizard on this account will keep failing: install on a NEW Cloudflare account (new email) instead. (If Cloudflare has NOT contacted you, open Workers Logs in the dashboard to see the exception.)'
+        : 'The code and the config are in place; this is usually KV still propagating. Open the URL in a minute; re-running the wizard finishes the install without touching your settings.'));
+    }
   }
   let deployChanged = false;
   if (target === 'pages') {
