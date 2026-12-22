@@ -278,8 +278,9 @@ async function readJsonCapped(request, max = API_MAX_BODY) {
   const declared = Number(request.headers.get('content-length') || 0);
   if (Number.isFinite(declared) && declared > max) {
     // Drain the inbound body before answering 413 — an unread body resets
-    // the connection on some runtimes, which looks like a server crash.
-    try { await request.text(); } catch { /* best effort */ }
+    // the connection on some runtimes. Drain, never buffer: request.text()
+    // here would allocate the whole oversized body inside a 128 MB isolate.
+    try { await drainBody(request.body); } catch { /* best effort */ }
     return { tooLarge: true };
   }
   let bytes;
@@ -294,6 +295,12 @@ async function readJsonCapped(request, max = API_MAX_BODY) {
   // property read, so only a plain object is ever handed to a handler.
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { invalid: true };
   return { body: parsed };
+}
+// Reads and discards a body without keeping it — used when a 413 must be sent.
+async function drainBody(body) {
+  if (!body) return;
+  const reader = body.getReader();
+  for (;;) { const { done } = await reader.read(); if (done) return; }
 }
 async function readCappedBody(body, max) {
   if (!body) return new Uint8Array(0);

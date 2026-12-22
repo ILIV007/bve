@@ -176,6 +176,10 @@ export function applyDefaults(cfg) {
   // A count above the cap (installs made when the cap was 103) is clamped
   // rather than silently ignored — otherwise the panel quietly serves 23.
   if (!validSubCount(cfg.subCount)) cfg.subCount = SUB_COUNT_MAX;
+  // v1.5.9 (audit): guidesUrl lands in an href. Only http(s) is ever kept,
+  // so a hand-edited KV value cannot put a javascript: URL in the page.
+  if (typeof cfg.guidesUrl !== 'string' || !/^https?:\/\//i.test(cfg.guidesUrl.trim())) cfg.guidesUrl = '';
+  else cfg.guidesUrl = cfg.guidesUrl.trim();
   // v1.5.2: a stored config with a wrong TYPE must not take the panel down.
   // A non-array cleanIPs used to reach (.cleanIPs || []).map() and 500 every
   // subscription and the authenticated page while QR/API kept working.
