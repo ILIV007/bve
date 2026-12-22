@@ -66,7 +66,14 @@ const SECURITY_HEADERS = {
   // v1.4.0 (C): HSTS for the panel host (no includeSubDomains — the
   // workers.dev parent is shared). The redirect below is the real fix.
   'strict-transport-security': 'max-age=31536000',
-  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  // v1.5.9 (audit): header parity with the wizard. COOP/CORP stop a panel
+  // page from being opened as a window opener or read cross-origin, and the
+  // permissions policy denies every device/permission API the panel never
+  // uses — a compromised or injected page gets nothing to escalate with.
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+  'permissions-policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()',
 };
 function html(body, status = 200) { return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS } }); }
 function json(obj, status = 200) { return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...SECURITY_HEADERS } }); }
