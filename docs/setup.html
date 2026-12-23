@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0b0d">
-<title>Setup · bve v1.5.9</title>
-<meta name="description" content="Step-by-step bve setup: create a Cloudflare API token, install with the hosted wizard, the release-zip installer, a manual Cloudflare dashboard upload, or host your own wizard.">
+<title>Setup · bve v1.6.0</title>
+<meta name="description" content="Step-by-step bve setup: create a Cloudflare API token, use the hosted wizard, run the release-zip installer, upload manually, or host your own wizard.">
 <meta property="og:title" content="Setup — bve">
-<meta property="og:description" content="Step-by-step bve setup: create a Cloudflare API token, install with the hosted wizard, the release-zip installer, a manual Cloudflare dashboard upload, or host your own wizard.">
+<meta property="og:description" content="Step-by-step bve setup: create a Cloudflare API token, use the hosted wizard, run the release-zip installer, upload manually, or host your own wizard.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="shortcut icon" href="favicon.svg?v=3">
@@ -22,7 +22,7 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top"><div class="top-in">
-<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.5.9</span></a>
+<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.6.0</span></a>
 <nav class="nav" aria-label="Pages">
 <a href="index.html">Overview</a>
 <a class="on" aria-current="page" href="setup.html">Setup</a>
@@ -40,8 +40,8 @@
 <header class="phead">
 <div class="crumb"><a href="index.html">Home</a><span>/</span>Setup</div>
 <span class="kicker">Setup guide</span>
-<h1>Install it your way.</h1>
-<p class="lede">Four complete paths to a working panel: the hosted wizard, the release-zip installer, a hand-uploaded Worker in the Cloudflare dashboard, or your own copy of the wizard. Pick one — they all end at the same panel.</p>
+<h1>Install it in about a minute.</h1>
+<p class="lede">The fastest path is the <a href="${WIZARD}" rel="noopener noreferrer">hosted wizard</a>: paste a token, press Install, save the panel link it prints. The release-zip installer, manual upload and self-hosted wizard are here too — all end at the same panel.</p>
 <nav class="subnav" aria-label="On this page" style="margin-top:22px"><a href="#before">Before you start</a><a href="#token">1 · Token</a><a href="#choose">Choose a method</a><a href="#wizard">Wizard</a><a href="#zip">Zip + installer</a><a href="#manual">Manual upload</a><a href="#wizardzip">Own wizard</a><a href="#firstrun">First run</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a></nav>
 </header>
 
@@ -55,7 +55,6 @@
 <div class="prose" style="margin-top:16px">
 <div class="tip"><b>Terms of Service — read this first.</b> Cloudflare's Terms of Service §2.2.1(j) forbid using Cloudflare services to provide a VPN or other similar proxy service without written permission. A Worker-based proxy can be restricted — or its account deactivated with <code>error code: 1101</code> — at any time. Keep the panel on a secondary account you can lose, never publish your Worker address or share links, and rotate keys if a link leaks.</div>
 <div class="tip"><b>Golden rule: separate accounts.</b> Keep the wizard in one Cloudflare account and every panel in another. A mistake, a leaked token or a complaint against one then cannot reach the other. Both accounts are free.</div>
-<div class="tip"><b>Use a secondary account, not your main one.</b> Create a dedicated free Cloudflare account for this project. A mistake, a leaked token or an abuse report then stays away from the account holding your domains and other services.</div>
 <div class="tip"><b>Brand-new account? Open Workers &amp; Pages once first.</b> In the new account, open <b>Workers &amp; Pages</b> in the Cloudflare dashboard and let it create/confirm your <code>*.workers.dev</code> subdomain — keep that tab open until the domain is created. A fresh account has no <code>workers.dev</code> subdomain yet, and the wizard needs one to publish the panel. You can also set it from <b>Dashboard → Workers &amp; Pages → your subdomain → Change</b>.</div>
 </div>
 </section>
@@ -100,18 +99,19 @@
 </section>
 
 <section class="block" id="wizard">
-<h2>Method A · Wizard zip (self-host)</h2>
-<p class="sub">Download the wizard zip, deploy it into a spare Cloudflare account once, and keep its address private. The wizard then verifies your token, lists the accounts it can reach, and creates the Worker or Pages project for you.</p>
+<h2>Method A · Hosted wizard</h2>
+<p class="sub">Open <a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">https://iv.ivbve.workers.dev/</a> in any browser — phone included. Paste your Cloudflare API token, choose the account and target, and the wizard creates the Worker or Pages project for you. It stores nothing.</p>
 <div class="paths">
 <article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Deploy the wizard zip</h3>
-<pre class="cmd">node install.mjs --token &lt;token&gt; --name wizard</pre>
-<span class="meta">Node 18+ · one command · keep the address private</span>
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
+<p>No account, no setup: open the page, paste your token, pick Worker or Pages, and set the admin password.</p>
+<p style="margin-top:10px"><a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a></p>
+<span class="meta">Browser only · works on a phone</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
-<p>One Worker script with an opaque name, one KV namespace, one <code>config</code> object. You get back the panel address, the admin username and a one-time password.</p>
-<span class="meta">worker or pages · same panel either way</span>
+<p>One Worker script, one KV namespace, one <code>config</code> object. You get back the panel address, the admin username and a one-time password.</p>
+<span class="meta">Worker or Pages · same panel either way</span>
 </article>
 </div>
 <div class="prose" style="margin-top:16px">
@@ -128,8 +128,8 @@
 <h2>Method B · Release zip + installer</h2>
 <p class="sub">Download the panel zip from <a href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Releases</a>, unpack it, run one command. The installer does exactly what the wizard does, from your own terminal.</p>
 <div class="prose">
-<pre class="cmd">unzip bve-panel-1.5.9.zip
-cd bve-panel-1.5.9
+<pre class="cmd">unzip bve-panel-1.6.0.zip
+cd bve-panel-1.6.0
 node install.mjs --token &lt;api-token&gt;</pre>
 <p>The zip contains four files:</p>
 <ul>
@@ -165,8 +165,8 @@ node install.mjs --token &lt;api-token&gt;</pre>
 <p class="sub">No API token and no API calls. You create the KV namespace, the Worker and the binding by hand; the installer's <code>--manual</code> mode only generates the secrets so you do not have to invent them.</p>
 <div class="prose">
 <h3>C-1 · Prepare the files</h3>
-<pre class="cmd">unzip bve-panel-1.5.9.zip
-cd bve-panel-1.5.9
+<pre class="cmd">unzip bve-panel-1.6.0.zip
+cd bve-panel-1.6.0
 node install.mjs --manual --user admin --password 'your-14-plus-char-password'</pre>
 <p>It prints a JSON object (the value for the KV key <code>config</code>), the sign-in path and a reminder of the username. Keep that terminal open — you will paste the JSON in step C-3. Nothing is sent anywhere.</p>
 
@@ -205,8 +205,8 @@ node install.mjs --manual --user admin --password 'your-14-plus-char-password'</
 <h2>Method D · Host your own wizard</h2>
 <p class="sub">Install the wizard itself into another account. Useful if the public one is unreachable where you are, or you want a private entry point.</p>
 <div class="prose">
-<pre class="cmd">unzip bve-wizard-1.5.9.zip
-cd bve-wizard-1.5.9
+<pre class="cmd">unzip bve-wizard-1.6.0.zip
+cd bve-wizard-1.6.0
 node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
 </div>
 <div class="tablewrap">
@@ -270,19 +270,19 @@ node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
 <div class="callout">
 <div class="txt">
 <h2>Token ready?</h2>
-<p>Grab the release zips: the wizard zip self-hosts the installer, the panel zip installs with one command.</p>
+<p>Open the hosted wizard and install in about a minute — or download the release zips if you prefer to run it yourself.</p>
 </div>
-<a class="btn" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Get the release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>
 </main>
 
 <footer class="foot"><div class="shell">
 <div class="foot-in">
 <span>bve — a single-owner panel for Cloudflare Workers.</span>
-<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Wizard</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
 </div>
 <p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default · Theme choice is kept in your browser only</p>
-<p class="credits">Built on the ideas of <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a>, <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a> and the <a href="https://openclaw.ai/" rel="noopener noreferrer">openclaw</a> visual language — full credits in the <a href="https://github.com/ILIV007/bve#credits--thanks" rel="noopener noreferrer">README</a>.</p>
+<p class="credits">Thanks to <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a> and <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a>.</p>
 <p class="news">News &amp; updates: <a href="https://t.me/ILIVIR3" rel="noopener noreferrer">@ILIVIR3</a></p>
 </div></footer>
 <script src="assets/site.js" defer></script>

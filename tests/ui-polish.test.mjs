@@ -68,8 +68,8 @@ function fs(code, lang) {
   const fa = STRINGS.fa.revealLinks;
   const faCfg = defaultConfig(); faCfg.panelName = 'p'; faCfg.lang = 'fa';
   ok(panelPage(faCfg, 'h.example').includes(fa), 'reveal: fa renders its own label');
-  // v1.5.3 design system: OpenClaw token layer, flat actions, real copy buttons.
-  ok(html.includes('--oc-accent-primary'), 'design: OpenClaw token layer present');
+  // v1.5.3 design system: token layer, flat actions, real copy buttons.
+  ok(html.includes('--oc-accent-primary'), 'design: token layer present');
   ok(html.includes('html[data-theme="light"]'), 'design: light theme block present');
   ok(html.includes("localStorage.getItem('p-theme')"), 'design: theme chosen before first paint');
   ok(html.includes('data-theme-toggle'), 'design: theme toggle is reachable');

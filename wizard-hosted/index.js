@@ -125,13 +125,42 @@ function apiRateLimited(ip, endpoint) {
 export function __resetApiRateLimits() { apiRateBuckets.clear(); }
 
 async function readCappedJson(request) {
+  const oversized = { error: 'request body too large (max 16 KB)' };
   const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_API_BODY_BYTES) {
-    return { error: 'request body too large (max 16 KB)' };
-  }
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_API_BODY_BYTES) {
-    return { error: 'request body too large (max 16 KB)' };
+  if (Number.isFinite(declared) && declared > MAX_API_BODY_BYTES) return oversized;
+  // v1.6.0: read at most 16 KB off the stream. request.text() buffered the
+  // whole body first, so a chunked request without Content-Length could push
+  // megabytes through the wizard before the size check rejected it.
+  let text = '';
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    let over = false;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || !value.byteLength) continue;
+        if (total + value.byteLength > MAX_API_BODY_BYTES) { over = true; break; }
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    } catch {
+      try { await reader.cancel(); } catch { /* ignore */ }
+      return { error: 'invalid JSON body' };
+    }
+    if (over) {
+      try { await reader.cancel(); } catch { /* ignore */ }
+      return oversized;
+    }
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
+    text = new TextDecoder().decode(buf);
+  } else {
+    text = await request.text();
+    if (new TextEncoder().encode(text).length > MAX_API_BODY_BYTES) return oversized;
   }
   try {
     const parsed = JSON.parse(text);

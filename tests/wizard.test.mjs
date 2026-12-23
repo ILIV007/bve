@@ -612,6 +612,23 @@ test('wizard worker: oversized /api bodies are rejected before parsing (L5)', as
   }));
   assert.equal(bad.status, 400);
   assert.equal((await bad.json()).error, 'invalid JSON body');
+  // v1.6.0: a chunked body with no Content-Length is capped while streaming,
+  // never buffered in full first.
+  let pulls = 0;
+  const chunk = new TextEncoder().encode('{"token":"' + 'x'.repeat(8000) + '"}');
+  const stream = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      if (pulls > 20) { controller.error(new Error('read past the cap')); return; }
+      controller.enqueue(chunk);
+    },
+  });
+  const chunked = await worker.fetch(new Request('https://bve-wizard.example/api/verify', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.13' },
+    body: stream, duplex: 'half',
+  }));
+  assert.equal(chunked.status, 413);
+  assert.ok(pulls < 20, 'reader must cancel near the 16 KB cap, not drain the stream');
 });
 
 test('wizard: concurrent installs for the same account are refused (L6)', async () => {

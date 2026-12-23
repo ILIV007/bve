@@ -2,9 +2,10 @@
 // Run: node scripts/build-pages.mjs   (outputs docs/{setup,config,faq,docs}.html)
 import { writeFileSync } from 'node:fs';
 
-const V = '1.5.9';
+const V = '1.6.0';
 const RELEASES = 'https://github.com/ILIV007/bve/releases';
 const REPO = 'https://github.com/ILIV007/bve';
+const WIZARD = 'https://iv.ivbve.workers.dev/';
 
 const HEAD = (title, desc) => `<!doctype html>
 <html lang="en" data-theme="dark">
@@ -52,10 +53,10 @@ const FOOT = `
 <footer class="foot"><div class="shell">
 <div class="foot-in">
 <span>bve — a single-owner panel for Cloudflare Workers.</span>
-<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="${REPO}" rel="noopener noreferrer">GitHub</a></nav>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="${WIZARD}" rel="noopener noreferrer">Wizard</a><a href="${REPO}" rel="noopener noreferrer">GitHub</a></nav>
 </div>
 <p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default · Theme choice is kept in your browser only</p>
-<p class="credits">Built on the ideas of <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a>, <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a> and the <a href="https://openclaw.ai/" rel="noopener noreferrer">openclaw</a> visual language — full credits in the <a href="https://github.com/ILIV007/bve#credits--thanks" rel="noopener noreferrer">README</a>.</p>
+<p class="credits">Thanks to <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a> and <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a>.</p>
 <p class="news">News &amp; updates: <a href="https://t.me/ILIVIR3" rel="noopener noreferrer">@ILIVIR3</a></p>
 </div></footer>
 <script src="assets/site.js" defer></script>
@@ -90,11 +91,11 @@ page({
   active: 'setup',
   file: 'setup.html',
   title: 'Setup',
-  desc: 'Step-by-step bve setup: create a Cloudflare API token, install with the hosted wizard, the release-zip installer, a manual Cloudflare dashboard upload, or host your own wizard.',
+  desc: 'Step-by-step bve setup: create a Cloudflare API token, use the hosted wizard, run the release-zip installer, upload manually, or host your own wizard.',
   crumb: 'Setup',
   kicker: 'Setup guide',
-  h1: 'Install it your way.',
-  lede: 'Four complete paths to a working panel: the hosted wizard, the release-zip installer, a hand-uploaded Worker in the Cloudflare dashboard, or your own copy of the wizard. Pick one — they all end at the same panel.',
+  h1: 'Install it in about a minute.',
+  lede: 'The fastest path is the <a href="${WIZARD}" rel="noopener noreferrer">hosted wizard</a>: paste a token, press Install, save the panel link it prints. The release-zip installer, manual upload and self-hosted wizard are here too — all end at the same panel.',
   subnav: `<a href="#before">Before you start</a><a href="#token">1 · Token</a><a href="#choose">Choose a method</a><a href="#wizard">Wizard</a><a href="#zip">Zip + installer</a><a href="#manual">Manual upload</a><a href="#wizardzip">Own wizard</a><a href="#firstrun">First run</a><a href="#updates">Updates</a><a href="#trouble">Troubleshooting</a>`,
   body: `
 <section class="block" id="before">
@@ -107,7 +108,6 @@ page({
 <div class="prose" style="margin-top:16px">
 <div class="tip"><b>Terms of Service — read this first.</b> Cloudflare's Terms of Service §2.2.1(j) forbid using Cloudflare services to provide a VPN or other similar proxy service without written permission. A Worker-based proxy can be restricted — or its account deactivated with <code>error code: 1101</code> — at any time. Keep the panel on a secondary account you can lose, never publish your Worker address or share links, and rotate keys if a link leaks.</div>
 <div class="tip"><b>Golden rule: separate accounts.</b> Keep the wizard in one Cloudflare account and every panel in another. A mistake, a leaked token or a complaint against one then cannot reach the other. Both accounts are free.</div>
-<div class="tip"><b>Use a secondary account, not your main one.</b> Create a dedicated free Cloudflare account for this project. A mistake, a leaked token or an abuse report then stays away from the account holding your domains and other services.</div>
 <div class="tip"><b>Brand-new account? Open Workers &amp; Pages once first.</b> In the new account, open <b>Workers &amp; Pages</b> in the Cloudflare dashboard and let it create/confirm your <code>*.workers.dev</code> subdomain — keep that tab open until the domain is created. A fresh account has no <code>workers.dev</code> subdomain yet, and the wizard needs one to publish the panel. You can also set it from <b>Dashboard → Workers &amp; Pages → your subdomain → Change</b>.</div>
 </div>
 </section>
@@ -152,18 +152,19 @@ page({
 </section>
 
 <section class="block" id="wizard">
-<h2>Method A · Wizard zip (self-host)</h2>
-<p class="sub">Download the wizard zip, deploy it into a spare Cloudflare account once, and keep its address private. The wizard then verifies your token, lists the accounts it can reach, and creates the Worker or Pages project for you.</p>
+<h2>Method A · Hosted wizard</h2>
+<p class="sub">Open <a href="${WIZARD}" rel="noopener noreferrer">${WIZARD}</a> in any browser — phone included. Paste your Cloudflare API token, choose the account and target, and the wizard creates the Worker or Pages project for you. It stores nothing.</p>
 <div class="paths">
 <article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Deploy the wizard zip</h3>
-<pre class="cmd">node install.mjs --token &lt;token&gt; --name wizard</pre>
-<span class="meta">Node 18+ · one command · keep the address private</span>
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
+<p>No account, no setup: open the page, paste your token, pick Worker or Pages, and set the admin password.</p>
+<p style="margin-top:10px"><a class="btn" href="${WIZARD}" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a></p>
+<span class="meta">Browser only · works on a phone</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
-<p>One Worker script with an opaque name, one KV namespace, one <code>config</code> object. You get back the panel address, the admin username and a one-time password.</p>
-<span class="meta">worker or pages · same panel either way</span>
+<p>One Worker script, one KV namespace, one <code>config</code> object. You get back the panel address, the admin username and a one-time password.</p>
+<span class="meta">Worker or Pages · same panel either way</span>
 </article>
 </div>
 <div class="prose" style="margin-top:16px">
@@ -322,9 +323,9 @@ node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
 <div class="callout">
 <div class="txt">
 <h2>Token ready?</h2>
-<p>Grab the release zips: the wizard zip self-hosts the installer, the panel zip installs with one command.</p>
+<p>Open the hosted wizard and install in about a minute — or download the release zips if you prefer to run it yourself.</p>
 </div>
-<a class="btn" href="${RELEASES}" rel="noopener noreferrer">Get the release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="${WIZARD}" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>`,
 });
 
@@ -461,7 +462,7 @@ page({
 </tbody>
 </table>
 </div>
-<div class="prose" style="margin-top:14px"><p><a href="docs.html#architecture">Architecture</a> explains the route table and the storage layout; <a href="${REPO}/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer">docs/CONFIGURATION.md</a> has the machine-readable reference including internal keys.</p></div>
+<div class="prose" style="margin-top:14px"><p>Need the full reference, including internal keys? See <a href="${REPO}/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer">docs/CONFIGURATION.md</a>.</p></div>
 </section>`,
 });
 
@@ -547,97 +548,37 @@ page({
   active: 'docs',
   file: 'docs.html',
   title: 'Docs',
-  desc: 'The bve documentation index: architecture, routes, storage, development, releases and the security posture — plus links to the full markdown in the repo.',
+  desc: 'bve guides: setup, configuration, FAQ, privacy, releases and help in one place.',
   crumb: 'Docs',
   kicker: 'Documentation',
-  h1: 'Everything else, in one place.',
-  lede: 'The short versions live on this site. The full reference ships with the source, and these links open it in the repository.',
-  subnav: `<a href="#files">Documents</a><a href="#architecture">Architecture</a><a href="#routes">Routes</a><a href="#development">Development</a><a href="#releases">Releases</a>`,
+  h1: 'Guides and help.',
+  lede: 'Everything you need to install, use and update bve — in plain language.',
+  subnav: `<a href="#guides">Guides</a><a href="#releases">Releases</a>`,
   body: `
-<section class="block" id="files">
-<h2>The documents</h2>
-<p class="sub">Every page below is versioned with the code and updated in the same commit as the change.</p>
+<section class="block" id="guides">
+<h2>Guides</h2>
+<p class="sub">Short, practical pages for setting up bve and using it day to day.</p>
 <div class="docs">
-<a class="doc" href="${REPO}/blob/main/README.md" rel="noopener noreferrer"><h3>README <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>The short tour: what it is, how to install, how it is laid out.</p><span class="mono">README.md</span></a>
-<a class="doc" href="${REPO}/blob/main/docs/SETUP.md" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token creation, wizard flow, zip flags, first-run settings, updates and troubleshooting.</p><span class="mono">docs/SETUP.md</span></a>
-<a class="doc" href="${REPO}/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and the free-plan budget table.</p><span class="mono">docs/CONFIGURATION.md</span></a>
-<a class="doc" href="${REPO}/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer"><h3>Architecture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Routes, auth model, KV schema, wizard flow and the threat model.</p><span class="mono">docs/ARCHITECTURE.md</span></a>
-<a class="doc" href="${REPO}/blob/main/docs/DEVELOPMENT.md" rel="noopener noreferrer"><h3>Development <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Build, harden, test, pack and release procedure — plus the test map.</p><span class="mono">docs/DEVELOPMENT.md</span></a>
-<a class="doc" href="${REPO}/blob/main/CHANGELOG.md" rel="noopener noreferrer"><h3>Changelog <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What changed in each version, from 1.5.0 to 1.5.9, with the reasoning.</p><span class="mono">CHANGELOG.md</span></a>
-<a class="doc" href="${REPO}/blob/main/SECURITY-POSTURE.md" rel="noopener noreferrer"><h3>Security posture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What is hardened, what is measured, and the residual risks stated plainly.</p><span class="mono">SECURITY-POSTURE.md</span></a>
-<a class="doc" href="${REPO}/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and a SHA-256 list for each release.</p><span class="mono">releases</span></a>
-<a class="doc" href="${REPO}" rel="noopener noreferrer"><h3>Source <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>MIT licensed. Issues and pull requests are welcome in the repository.</p><span class="mono">github.com/ILIV007/bve</span></a>
-</div>
-</section>
-
-<section class="block" id="architecture">
-<h2>Architecture in one screen</h2>
-<p class="sub">Two Workers, never in the same account.</p>
-<div class="prose">
-<p><b>The panel</b> serves the dashboard under a random path, generates share lists locally from config, and handles transport sessions. <b>The wizard</b> is a separate Worker that verifies a Cloudflare token, installs the panel into the account the owner picks, and serves the release artifacts that installed panels check for updates.</p>
-<p>All panel state is one KV object, <code>config</code>. There is no database and no Durable Object. Secrets are part of that object and never leave it: the admin password is a salted hash, the session cookie is HS256, and the WARP private key is only used for outbound WARP traffic.</p>
-<div class="tip"><b>Why 404 and not 401?</b> Capability routes answer a plain 404 when the token is wrong or missing. A 401 would confirm the path exists. Every capability route — share lists, QR, rescue, DoH — is gated the same way.</div>
-<p>Transport sessions are per-install paths derived from a random salt and token, so nothing in a URL spells out what the panel does. Legacy spelled-out paths answer 404 on fresh installs.</p>
-</div>
-<div class="tablewrap" style="margin-top:14px">
-<table>
-<thead><tr><th>Store</th><th>What lives there</th></tr></thead>
-<tbody>
-<tr><td>KV · config</td><td>The whole panel config: settings, secrets, share tokens, bot fields, deploy info</td></tr>
-<tr><td>KV · rate-limit keys</td><td>Login and capability-route counters with short expirations</td></tr>
-<tr><td>Worker · bundle</td><td>Code only. No token is baked into the Worker</td></tr>
-</tbody>
-</table>
-</div>
-</section>
-
-<section class="block" id="routes">
-<h2>Route reference</h2>
-<p class="sub">The shape of the public surface. Random segments are shown as words.</p>
-<div class="tablewrap">
-<table>
-<thead><tr><th>Route</th><th>Method</th><th>Purpose</th></tr></thead>
-<tbody>
-<tr><td>/&lt;securePath&gt;/login</td><td>GET, POST</td><td>Sign-in page. Localized via a validated language parameter; attempts are rate-limited</td></tr>
-<tr><td>/&lt;securePath&gt;/</td><td>GET</td><td>Dashboard when signed in, redirect to login otherwise</td></tr>
-<tr><td>/&lt;securePath&gt;/api/&lt;action&gt;</td><td>POST</td><td>Owner API: settings, clean-IP rank, update, bot, password, rotate, warp</td></tr>
-<tr><td>/sub/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>Share list. Requires the capability token; wrong token answers 404</td></tr>
-<tr><td>/qr/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>SVG QR for the matching capability URL</td></tr>
-<tr><td>/rescue</td><td>GET</td><td>Recovery share list</td></tr>
-<tr><td>/dns-query</td><td>GET, POST</td><td>Private DoH proxy — off unless enabled, token-gated</td></tr>
-<tr><td>/&lt;routeSalt&gt;/&lt;token&gt;</td><td>GET, Upgrade</td><td>Transport sessions. Per-IP session limiter</td></tr>
-</tbody>
-</table>
-</div>
-<div class="prose" style="margin-top:14px"><p>Variants: <code>plain</code>, <code>enhanced</code>, <code>ech</code>, <code>silent</code>. Formats: links (default), <code>xray</code>, <code>singbox</code>, <code>clash</code>. The <a href="${REPO}/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer">full architecture document</a> lists every header, limiter and storage key.</p></div>
-</section>
-
-<section class="block" id="development">
-<h2>Development</h2>
-<p class="sub">Build, harden, test and pack from a clean checkout.</p>
-<div class="prose">
-<pre class="cmd">npm install
-npm run build           # bundles + BLA harden of the panel
-npm run build:wizard    # bundles + BLA harden of the wizard
-npm test                # unit, wizard, integration
-npm run verify          # full gate: routes, legacy, deploy, UI, offline install
-npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
-<p>The offline gate is the one to watch: it installs the packed panel into a local Miniflare, walks every feature, and prints <code>VERDICT: GO</code> only when all checks pass.</p>
-<p>Release artifacts: <code>bve-panel-${V}.zip</code>, <code>bve-wizard-${V}.zip</code>, <code>bve-${V}-source.zip</code> and <code>SHA256SUMS.txt</code>. The packer refuses to emit a bundle whose hardening manifest does not verify.</p>
+<a class="doc" href="setup.html"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token, hosted wizard, zip installer, first run and troubleshooting.</p><span class="mono">setup.html</span></a>
+<a class="doc" href="config.html"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and what it changes.</p><span class="mono">config.html</span></a>
+<a class="doc" href="faq.html"><h3>FAQ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Common questions about accounts, updates, privacy and the Telegram bot.</p><span class="mono">faq.html</span></a>
+<a class="doc" href="policy.html"><h3>Privacy &amp; terms <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What bve keeps in your own account and what it never collects.</p><span class="mono">policy.html</span></a>
+<a class="doc" href="${REPO}/blob/main/CHANGELOG.md" rel="noopener noreferrer"><h3>Changelog <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What changed in each version, up to ${V}.</p><span class="mono">CHANGELOG.md</span></a>
+<a class="doc" href="${REPO}/blob/main/SECURITY-POSTURE.md" rel="noopener noreferrer"><h3>Security &amp; risk <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What is protected, what is not, and the Cloudflare account risk in plain terms.</p><span class="mono">SECURITY-POSTURE.md</span></a>
 </div>
 </section>
 
 <section class="block" id="releases">
-<h2>Release assets</h2>
-<p class="sub">Every release carries the same four files.</p>
+<h2>Release downloads</h2>
+<p class="sub">Every release carries the same four files on <a href="${RELEASES}" rel="noopener noreferrer">GitHub Releases</a>.</p>
 <div class="tablewrap">
 <table>
-<thead><tr><th>File</th><th>Contents</th><th>Use</th></tr></thead>
+<thead><tr><th>File</th><th>What it is</th><th>Use it for</th></tr></thead>
 <tbody>
-<tr><td>bve-panel-${V}.zip</td><td>Hardened panel bundle, installer, config template, README</td><td>Self-setup install with Node 18+</td></tr>
-<tr><td>bve-wizard-${V}.zip</td><td>Hardened wizard bundle, installer, README</td><td>Host your own wizard</td></tr>
-<tr><td>bve-${V}-source.zip</td><td>Full source tree</td><td>Read, audit, build from source</td></tr>
-<tr><td>SHA256SUMS.txt</td><td>SHA-256 of the three zips</td><td>Verify a download before running it</td></tr>
+<tr><td>bve-panel-${V}.zip</td><td>Panel installer + ready bundle + config template + short README</td><td>Install with Node 18+ (alternative to the hosted wizard)</td></tr>
+<tr><td>bve-wizard-${V}.zip</td><td>Wizard installer + ready bundle + README</td><td>Host your own copy of the wizard</td></tr>
+<tr><td>bve-${V}-source.zip</td><td>Full source tree</td><td>Read, audit or build from source</td></tr>
+<tr><td>SHA256SUMS.txt</td><td>SHA-256 checksums for the three zips</td><td>Verify a download before running it</td></tr>
 </tbody>
 </table>
 </div>
@@ -645,10 +586,10 @@ npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
 
 <div class="callout">
 <div class="txt">
-<h2>Start with the setup guide.</h2>
-<p>Token, install, first run — the whole path on one page.</p>
+<h2>Start with the wizard.</h2>
+<p>One token, one minute, your own account. Or read the setup guide for every option.</p>
 </div>
-<a class="btn" href="setup.html">Read setup <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="${WIZARD}" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>`,
 });
 

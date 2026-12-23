@@ -1,4 +1,4 @@
-> **Historical (v1.4-era) notes.** For the current **v1.5.9** install flow use the hosted wizard,
+> **Historical (v1.4-era) notes.** For the current **v1.6.0** install flow use the hosted wizard,
 > the self-setup zips, and [`SETUP.md`](SETUP.md). This file is kept for project history.
 
 # bve — Install (via the hosted wizard)
@@ -22,7 +22,7 @@ Installing as **Pages** instead of a Worker? The `page:edit`
 permission in the link already covers it — nothing extra to add.
 
 ## 2. Open the hosted wizard
-Deploy `bve-wizard-1.5.9.zip` (or open the private address your host shared with you) and:
+Open the [hosted wizard](https://iv.ivbve.workers.dev/) (or deploy `bve-wizard-1.6.0.zip` yourself) and:
 
 1. Paste your token → **Verify token** → pick your account.
 2. Choose the install target: **Worker** (panel on `workers.dev`) or

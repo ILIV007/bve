@@ -5,17 +5,17 @@ about Cloudflare-side sensitivity. No marketing claims.
 
 ## 1. What was done
 
-| Layer | Status (v1.5.9, measured on this build) |
+| Layer | Status (v1.6.0, measured on this build) |
 | :--- | :--- |
 | Packaging gates (`bla lint`) | 0 refuse findings; 1 documented false positive (`plaintext-secret` on the generated, git-ignored `wizard-hosted/panel-bundle.js`); `bind-scope` persists by design |
 | Source weave Stage 2 (`bla verify-weave`) | `src/auth.js`, `src/config.js`, `wizard-hosted/{index,page,installer}.js` = 100/100 |
-| Build | `dist/worker.js` — 334,896 B raw / 86,112 B gzip (minified, unhardened) |
-| Harden (`balanced`) | `dist/.bla-hardened/worker.js` — **822,365 B raw / 170,878 B gzip** (+ verified manifest) |
+| Build | `dist/worker.js` — 355,388 B raw / 91,256 B gzip (minified, unhardened) |
+| Harden (`balanced`) | `dist/.bla-hardened/worker.js` — **848,610 B raw / 175,328 B gzip** (+ verified manifest) |
 | Defense score | **92/100** (`minDefenseScore: 90`; self-seal/sidecar binding off, browser-classified bundle) |
 | Token amplification | **346.8×** (attacker API-bill equivalent ≈ $313) |
-| Build graph | 266-node obligation ledger, 45 high-salience bait procedures, 307 SCC edges, 14 decoy IPC + 12 mirage routes, 8 evidence-contract lures |
-| Wizard bundle | `dist/wizard-deploy/wizard.js` — hardened, **459,540 B raw / 229,727 B gzip**; embeds the hardened panel, never a plain one |
-| Runtime | live smoke (v1.5.9 panel): login/panel/sub endpoints 200 with capability token, no-token and legacy spelled paths 404; live wizard at `iv.<wizard-host>` 200 with manifest sha match |
+| Build graph | 45 high-salience bait procedures, 871 fake cross-references, 14 decoy IPC + 12 mirage routes, 8 evidence-contract lures |
+| Wizard bundle | `dist/wizard-deploy/wizard.js` — hardened, **480,266 B raw / 238,187 B gzip**; embeds the hardened panel, never a plain one |
+| Runtime | live wizard at `https://iv.ivbve.workers.dev/` (v1.6.0): `/` 200 and reports 1.6.0; `/rel-…/latest.json` reports `version: 1.6.0` with `bundleSha256` equal to the hardened panel sha (`bf45c401…`). Panel install + full login/sub/settings/logout walk verified offline (deploy gate 50/50, `VERDICT: GO`) |
 | Tests | **408 checks green**: unit/routes/UI 104+40+89, integration 24, wizard 41, static gates 32+5+23+50 (`npm run verify`) |
 
 Worker size limits: Cloudflare allows 3 MB (free) / 10 MB (paid) **compressed**.
@@ -582,14 +582,37 @@ keeps the anonymous `proxy-N` tags, which is the whole point of that variant.
   the merged subscription set so a cut prefix never removes them.
 - Tests and `verify` gates updated; full verify green at **408 checks**.
 
-## v1.5.9 — current release (short remarks, owner toggles, publish + release hardening)
+## v1.6.0 — current release (model-named remarks, spoiler-only bot links, review polish)
 
-**Remarks are short and clean:** `🤿 Bve <n> · <model>` — the tail names the protocol
-family (`vless` / `trojan` / `ss`); fronted entries read `clean IP · <model>`. Transport
-tags (`ws` / `xhttp` / `grpc`) are no longer printed in remarks (owner's call, 2026-12-23).
-WireGuard/Warp (🛡️) and Rescue (🛟) own their emoji and
-are the only extra entries. Domain variety is kept (both fronting domains remain in the
-pool).
+**Version promotion and update path:** `package.json`, `package-lock.json`,
+`src/config.js` `VERSION`, README, docs, docs site, hosted-wizard manifest and release zips
+all read **1.6.0**. Existing 1.5.9 panels compare the wizard manifest version
+(`1.5.9 < 1.6.0`) and show **Update available** in **Settings → Update**; the in-place
+updater verifies the manifest `bundleSha256` before replacing the script — no KV migration
+or re-install needed. Release artifacts: `bve-panel-1.6.0.zip`, `bve-wizard-1.6.0.zip`,
+`bve-1.6.0-source.zip`, `SHA256SUMS.txt`.
+
+**Remarks name the config model (owner's call, 2026-12-23):** `🤿 Bve <n> · <model>` — the
+tail is `vless` / `trojan` / `ss`; fronted links read `clean IP · <model>`. Transport tags
+(`ws` / `xhttp` / `grpc`) are no longer printed in remarks. Silent drops remarks; Rescue
+(🛟) and Warp (🛡️) keep their own shapes.
+
+**Telegram bot never puts a link in the first message (2026-12-23):** the ownership claim
+reads "No links in the first message — use /help to open the menu." Every link the bot
+sends (`/subs`, `/sub`, `/qr`, `/link`, submission menus) is `<tg-spoiler>`-wrapped, so
+capability URLs never appear in chat history un-hidden.
+
+**Wizard API body cap is now streamed:** `readCappedJson` cancelled the reader as soon as
+the 16 KB cap is crossed instead of buffering `request.text()` first; a chunked request
+with no `Content-Length` now returns 413 without reading the rest. An unused dead local
+in `src/protocols/session.js` was removed.
+
+## v1.5.9 — short remarks, owner toggles, publish + release hardening
+
+**Remarks are short and branded:** `🤿 Bve <n> · <label>`; fronted entries read
+`clean IP · <label>`. WireGuard/Warp (🛡️) and Rescue (🛟) own their emoji and are the only
+extra entries (model naming lands in v1.6.0 above). Domain variety is kept (both fronting
+domains remain in the pool).
 
 **Warp and Rescue are separately toggleable, on by default, and scale:**
 `warpEnabled` / `rescueEnabled` default `true` and both panels + installer accept them.

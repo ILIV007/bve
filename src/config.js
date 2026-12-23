@@ -4,7 +4,7 @@
 import { uuidv4, randomToken } from './util.js';
 
 
-export const VERSION = '1.5.9';
+export const VERSION = '1.6.0';
 export const KV_KEY = 'config';
 // v1.5.4 (CF-review P2-4): no hard-coded wizard host. The old constant was a
 // project marker shipped in the bundle to anyone who fetched it, and the

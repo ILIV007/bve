@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0b0d">
-<title>Docs · bve v1.5.9</title>
-<meta name="description" content="The bve documentation index: architecture, routes, storage, development, releases and the security posture — plus links to the full markdown in the repo.">
+<title>Docs · bve v1.6.0</title>
+<meta name="description" content="bve guides: setup, configuration, FAQ, privacy, releases and help in one place.">
 <meta property="og:title" content="Docs — bve">
-<meta property="og:description" content="The bve documentation index: architecture, routes, storage, development, releases and the security posture — plus links to the full markdown in the repo.">
+<meta property="og:description" content="bve guides: setup, configuration, FAQ, privacy, releases and help in one place.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="shortcut icon" href="favicon.svg?v=3">
@@ -22,7 +22,7 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top"><div class="top-in">
-<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.5.9</span></a>
+<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.6.0</span></a>
 <nav class="nav" aria-label="Pages">
 <a href="index.html">Overview</a>
 <a href="setup.html">Setup</a>
@@ -40,95 +40,35 @@
 <header class="phead">
 <div class="crumb"><a href="index.html">Home</a><span>/</span>Docs</div>
 <span class="kicker">Documentation</span>
-<h1>Everything else, in one place.</h1>
-<p class="lede">The short versions live on this site. The full reference ships with the source, and these links open it in the repository.</p>
-<nav class="subnav" aria-label="On this page" style="margin-top:22px"><a href="#files">Documents</a><a href="#architecture">Architecture</a><a href="#routes">Routes</a><a href="#development">Development</a><a href="#releases">Releases</a></nav>
+<h1>Guides and help.</h1>
+<p class="lede">Everything you need to install, use and update bve — in plain language.</p>
+<nav class="subnav" aria-label="On this page" style="margin-top:22px"><a href="#guides">Guides</a><a href="#releases">Releases</a></nav>
 </header>
 
-<section class="block" id="files">
-<h2>The documents</h2>
-<p class="sub">Every page below is versioned with the code and updated in the same commit as the change.</p>
+<section class="block" id="guides">
+<h2>Guides</h2>
+<p class="sub">Short, practical pages for setting up bve and using it day to day.</p>
 <div class="docs">
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/README.md" rel="noopener noreferrer"><h3>README <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>The short tour: what it is, how to install, how it is laid out.</p><span class="mono">README.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/SETUP.md" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token creation, wizard flow, zip flags, first-run settings, updates and troubleshooting.</p><span class="mono">docs/SETUP.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/CONFIGURATION.md" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and the free-plan budget table.</p><span class="mono">docs/CONFIGURATION.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer"><h3>Architecture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Routes, auth model, KV schema, wizard flow and the threat model.</p><span class="mono">docs/ARCHITECTURE.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/docs/DEVELOPMENT.md" rel="noopener noreferrer"><h3>Development <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Build, harden, test, pack and release procedure — plus the test map.</p><span class="mono">docs/DEVELOPMENT.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/CHANGELOG.md" rel="noopener noreferrer"><h3>Changelog <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What changed in each version, from 1.5.0 to 1.5.9, with the reasoning.</p><span class="mono">CHANGELOG.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/blob/main/SECURITY-POSTURE.md" rel="noopener noreferrer"><h3>Security posture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What is hardened, what is measured, and the residual risks stated plainly.</p><span class="mono">SECURITY-POSTURE.md</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and a SHA-256 list for each release.</p><span class="mono">releases</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve" rel="noopener noreferrer"><h3>Source <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>MIT licensed. Issues and pull requests are welcome in the repository.</p><span class="mono">github.com/ILIV007/bve</span></a>
-</div>
-</section>
-
-<section class="block" id="architecture">
-<h2>Architecture in one screen</h2>
-<p class="sub">Two Workers, never in the same account.</p>
-<div class="prose">
-<p><b>The panel</b> serves the dashboard under a random path, generates share lists locally from config, and handles transport sessions. <b>The wizard</b> is a separate Worker that verifies a Cloudflare token, installs the panel into the account the owner picks, and serves the release artifacts that installed panels check for updates.</p>
-<p>All panel state is one KV object, <code>config</code>. There is no database and no Durable Object. Secrets are part of that object and never leave it: the admin password is a salted hash, the session cookie is HS256, and the WARP private key is only used for outbound WARP traffic.</p>
-<div class="tip"><b>Why 404 and not 401?</b> Capability routes answer a plain 404 when the token is wrong or missing. A 401 would confirm the path exists. Every capability route — share lists, QR, rescue, DoH — is gated the same way.</div>
-<p>Transport sessions are per-install paths derived from a random salt and token, so nothing in a URL spells out what the panel does. Legacy spelled-out paths answer 404 on fresh installs.</p>
-</div>
-<div class="tablewrap" style="margin-top:14px">
-<table>
-<thead><tr><th>Store</th><th>What lives there</th></tr></thead>
-<tbody>
-<tr><td>KV · config</td><td>The whole panel config: settings, secrets, share tokens, bot fields, deploy info</td></tr>
-<tr><td>KV · rate-limit keys</td><td>Login and capability-route counters with short expirations</td></tr>
-<tr><td>Worker · bundle</td><td>Code only. No token is baked into the Worker</td></tr>
-</tbody>
-</table>
-</div>
-</section>
-
-<section class="block" id="routes">
-<h2>Route reference</h2>
-<p class="sub">The shape of the public surface. Random segments are shown as words.</p>
-<div class="tablewrap">
-<table>
-<thead><tr><th>Route</th><th>Method</th><th>Purpose</th></tr></thead>
-<tbody>
-<tr><td>/&lt;securePath&gt;/login</td><td>GET, POST</td><td>Sign-in page. Localized via a validated language parameter; attempts are rate-limited</td></tr>
-<tr><td>/&lt;securePath&gt;/</td><td>GET</td><td>Dashboard when signed in, redirect to login otherwise</td></tr>
-<tr><td>/&lt;securePath&gt;/api/&lt;action&gt;</td><td>POST</td><td>Owner API: settings, clean-IP rank, update, bot, password, rotate, warp</td></tr>
-<tr><td>/sub/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>Share list. Requires the capability token; wrong token answers 404</td></tr>
-<tr><td>/qr/&lt;variant&gt;[/&lt;format&gt;]</td><td>GET</td><td>SVG QR for the matching capability URL</td></tr>
-<tr><td>/rescue</td><td>GET</td><td>Recovery share list</td></tr>
-<tr><td>/dns-query</td><td>GET, POST</td><td>Private DoH proxy — off unless enabled, token-gated</td></tr>
-<tr><td>/&lt;routeSalt&gt;/&lt;token&gt;</td><td>GET, Upgrade</td><td>Transport sessions. Per-IP session limiter</td></tr>
-</tbody>
-</table>
-</div>
-<div class="prose" style="margin-top:14px"><p>Variants: <code>plain</code>, <code>enhanced</code>, <code>ech</code>, <code>silent</code>. Formats: links (default), <code>xray</code>, <code>singbox</code>, <code>clash</code>. The <a href="https://github.com/ILIV007/bve/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer">full architecture document</a> lists every header, limiter and storage key.</p></div>
-</section>
-
-<section class="block" id="development">
-<h2>Development</h2>
-<p class="sub">Build, harden, test and pack from a clean checkout.</p>
-<div class="prose">
-<pre class="cmd">npm install
-npm run build           # bundles + BLA harden of the panel
-npm run build:wizard    # bundles + BLA harden of the wizard
-npm test                # unit, wizard, integration
-npm run verify          # full gate: routes, legacy, deploy, UI, offline install
-npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
-<p>The offline gate is the one to watch: it installs the packed panel into a local Miniflare, walks every feature, and prints <code>VERDICT: GO</code> only when all checks pass.</p>
-<p>Release artifacts: <code>bve-panel-1.5.9.zip</code>, <code>bve-wizard-1.5.9.zip</code>, <code>bve-1.5.9-source.zip</code> and <code>SHA256SUMS.txt</code>. The packer refuses to emit a bundle whose hardening manifest does not verify.</p>
+<a class="doc" href="setup.html"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token, hosted wizard, zip installer, first run and troubleshooting.</p><span class="mono">setup.html</span></a>
+<a class="doc" href="config.html"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and what it changes.</p><span class="mono">config.html</span></a>
+<a class="doc" href="faq.html"><h3>FAQ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Common questions about accounts, updates, privacy and the Telegram bot.</p><span class="mono">faq.html</span></a>
+<a class="doc" href="policy.html"><h3>Privacy &amp; terms <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What bve keeps in your own account and what it never collects.</p><span class="mono">policy.html</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/CHANGELOG.md" rel="noopener noreferrer"><h3>Changelog <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What changed in each version, up to 1.6.0.</p><span class="mono">CHANGELOG.md</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/blob/main/SECURITY-POSTURE.md" rel="noopener noreferrer"><h3>Security &amp; risk <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What is protected, what is not, and the Cloudflare account risk in plain terms.</p><span class="mono">SECURITY-POSTURE.md</span></a>
 </div>
 </section>
 
 <section class="block" id="releases">
-<h2>Release assets</h2>
-<p class="sub">Every release carries the same four files.</p>
+<h2>Release downloads</h2>
+<p class="sub">Every release carries the same four files on <a href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">GitHub Releases</a>.</p>
 <div class="tablewrap">
 <table>
-<thead><tr><th>File</th><th>Contents</th><th>Use</th></tr></thead>
+<thead><tr><th>File</th><th>What it is</th><th>Use it for</th></tr></thead>
 <tbody>
-<tr><td>bve-panel-1.5.9.zip</td><td>Hardened panel bundle, installer, config template, README</td><td>Self-setup install with Node 18+</td></tr>
-<tr><td>bve-wizard-1.5.9.zip</td><td>Hardened wizard bundle, installer, README</td><td>Host your own wizard</td></tr>
-<tr><td>bve-1.5.9-source.zip</td><td>Full source tree</td><td>Read, audit, build from source</td></tr>
-<tr><td>SHA256SUMS.txt</td><td>SHA-256 of the three zips</td><td>Verify a download before running it</td></tr>
+<tr><td>bve-panel-1.6.0.zip</td><td>Panel installer + ready bundle + config template + short README</td><td>Install with Node 18+ (alternative to the hosted wizard)</td></tr>
+<tr><td>bve-wizard-1.6.0.zip</td><td>Wizard installer + ready bundle + README</td><td>Host your own copy of the wizard</td></tr>
+<tr><td>bve-1.6.0-source.zip</td><td>Full source tree</td><td>Read, audit or build from source</td></tr>
+<tr><td>SHA256SUMS.txt</td><td>SHA-256 checksums for the three zips</td><td>Verify a download before running it</td></tr>
 </tbody>
 </table>
 </div>
@@ -136,20 +76,20 @@ npm run pack:release    # panel.zip, wizard.zip, source.zip + SHA256SUMS</pre>
 
 <div class="callout">
 <div class="txt">
-<h2>Start with the setup guide.</h2>
-<p>Token, install, first run — the whole path on one page.</p>
+<h2>Start with the wizard.</h2>
+<p>One token, one minute, your own account. Or read the setup guide for every option.</p>
 </div>
-<a class="btn" href="setup.html">Read setup <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>
 </main>
 
 <footer class="foot"><div class="shell">
 <div class="foot-in">
 <span>bve — a single-owner panel for Cloudflare Workers.</span>
-<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Wizard</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
 </div>
 <p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default · Theme choice is kept in your browser only</p>
-<p class="credits">Built on the ideas of <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a>, <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a> and the <a href="https://openclaw.ai/" rel="noopener noreferrer">openclaw</a> visual language — full credits in the <a href="https://github.com/ILIV007/bve#credits--thanks" rel="noopener noreferrer">README</a>.</p>
+<p class="credits">Thanks to <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a> and <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a>.</p>
 <p class="news">News &amp; updates: <a href="https://t.me/ILIVIR3" rel="noopener noreferrer">@ILIVIR3</a></p>
 </div></footer>
 <script src="assets/site.js" defer></script>

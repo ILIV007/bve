@@ -39,7 +39,7 @@ const sp = cfg.securePath, tok = cfg.subToken;
 const env = await makeEnv(cfg);
 const get = (path, extra = {}) => worker.fetch(new Request('https://panel.example' + path, { headers: extra }), env, ctx);
 
-check('version', VERSION, '1.5.9');
+check('version', VERSION, '1.6.0');
 check('fresh dohEnabled', cfg.dohEnabled, 'false');
 check('portsPlain empty', JSON.stringify(cfg.portsPlain), '[]');
 check('subCount cap <= 43', cfg.subCount <= 43, 'true');

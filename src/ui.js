@@ -59,7 +59,7 @@ const CLIENTS = [
 ];
 
 const CSS = `
-/* ── OpenClaw-derived token system (aliases keep every selector stable) ── */
+/* ── Design token system (aliases keep every selector stable) ── */
 :root,html[data-theme="dark"]{color-scheme:dark;
  --oc-bg-page:#101012;--oc-bg-surface:#19191c;--oc-bg-elevated:#202024;
  --oc-text-primary:#ededed;--oc-text-secondary:#bcbcc4;--oc-text-muted:#9a9aa2;

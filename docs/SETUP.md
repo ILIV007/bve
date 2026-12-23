@@ -1,6 +1,6 @@
 # Setup guide
 
-This guide covers every supported way to install **bve 1.5.9**, plus first-run use, updates,
+This guide covers every supported way to install **bve 1.6.0**, plus first-run use, updates,
 Telegram and troubleshooting. For a one-page tour see the [README](../README.md).
 
 > **Golden rule:** keep the **wizard** and every **panel** in **separate Cloudflare accounts**.
@@ -46,7 +46,7 @@ Telegram and troubleshooting. For a one-page tour see the [README](../README.md)
 
 ## 1. Hosted wizard (easiest)
 
-1. Open the wizard address you deployed (or the private address your host shared with you — it is not published in this repo).
+1. Open the [hosted wizard](https://iv.ivbve.workers.dev/) (or the address of your own wizard deployment).
 2. Paste your API token. The account is detected automatically (pick it if the token sees
    several accounts).
 3. Choose the target:
@@ -79,7 +79,7 @@ Pages has no cron triggers, so **Auto-update** is not available there; use **Che
 
 ## 2. Panel zip — self-setup without the wizard
 
-Download **`bve-panel-1.5.9.zip`** from the [Releases](../../releases) page, unpack it, and run:
+Download **`bve-panel-1.6.0.zip`** from the [Releases](../../releases) page, unpack it, and run:
 
 ```bash
 node install.mjs --token YOUR_CLOUDFLARE_API_TOKEN
@@ -118,7 +118,7 @@ Store credentials privately; the returned password is shown only once.
 
 ## 3. Wizard zip — self-host the wizard
 
-Download **`bve-wizard-1.5.9.zip`**, unpack it in a **wizard-only account**, and run:
+Download **`bve-wizard-1.6.0.zip`**, unpack it in a **wizard-only account**, and run:
 
 ```bash
 node install.mjs --token YOUR_CLOUDFLARE_TOKEN --name wizard

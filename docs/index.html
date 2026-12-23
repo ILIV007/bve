@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0b0d">
-<title>bve — a private Cloudflare Worker panel · v1.5.9</title>
-<meta name="description" content="bve is a single-owner Cloudflare Worker panel: install it with a one-minute wizard or a self-setup zip, then manage your own share links, client configs and bot from one quiet dashboard.">
+<title>bve — a private Cloudflare Worker panel · v1.6.0</title>
+<meta name="description" content="bve is a private, single-user panel for Cloudflare Workers: manage your subscription links, client configs, clean IPs and Telegram bot from one quiet dashboard.">
 <meta property="og:title" content="bve — a private Cloudflare Worker panel">
-<meta property="og:description" content="Single-owner panel for Cloudflare Workers. One-minute wizard, self-setup zip, free-plan friendly, hardened.">
+<meta property="og:description" content="Private single-user panel for Cloudflare Workers. One-minute wizard, free-plan friendly, with links, configs, clean IPs and a Telegram bot.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="shortcut icon" href="favicon.svg?v=3">
@@ -22,7 +22,7 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top"><div class="top-in">
-<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.5.9</span></a>
+<a class="brand" href="index.html"><span aria-hidden="true">🤿</span>bve <span class="tag-v">v1.6.0</span></a>
 <nav class="nav" aria-label="Pages">
 <a class="on" href="index.html" aria-current="page">Overview</a>
 <a href="setup.html">Setup</a>
@@ -44,25 +44,24 @@
 <div>
 <span class="eyebrow"><i></i>Single owner · Cloudflare Workers · Free plan</span>
 <h1>A quiet panel for <em>one</em> person, in your own account.</h1>
-<p class="lede">bve is a personal dashboard that runs as a single Cloudflare Worker. It keeps your share links, client configs and Telegram bot in one place — no build step, no shared service, no account on someone else's server.</p>
+<p class="lede">bve is a private dashboard that runs in your own Cloudflare account. It keeps your subscription links, client configs, clean IPs, Warp and Telegram bot in one calm place — no build step, no shared service, no account on someone else's server.</p>
 <div class="cta">
-<a class="btn" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Download release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
-<a class="btn ghost" href="setup.html">Read the setup guide</a>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn ghost" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Download zips</a>
 </div>
 <ul class="chips">
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> One script, one storage namespace</li>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> Hardened bundles</li>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> No backup claims, no filler</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> One-minute install</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> 9 languages</li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12.5 5 5L20 6.5"/></svg> Free-plan ready</li>
 </ul>
 </div>
 
-<div class="snip" role="img" aria-label="Example install commands">
-<div class="snip-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>self-setup zip</span></div>
-<pre><span class="d"># 1. unpack the panel zip</span>
-<span class="c">unzip</span> bve-panel-1.5.9.zip
-<span class="d"># 2. install into your own account</span>
-<span class="c">node</span> install.mjs <span class="m">--token</span> &lt;api-token&gt;
-<span class="d"># 3. it prints the address, user and a one-time password</span>
+<div class="snip" role="img" aria-label="How the hosted wizard works">
+<div class="snip-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>hosted wizard</span></div>
+<pre><span class="d"># 1. open the wizard in your browser</span>
+<span class="c">iv.ivbve.workers.dev</span>
+<span class="d"># 2. paste your Cloudflare API token</span>
+<span class="d"># 3. press Install — your panel is created for you</span>
 <span class="g">✓ panel is live</span></pre>
 </div>
 </section>
@@ -81,16 +80,16 @@
 <section class="sec" id="overview">
 <div class="sec-head">
 <span class="kicker">Overview</span>
-<h2>What bve actually is.</h2>
-<p>One Worker script serves a login page, a small dashboard and the share endpoints. Everything else is a deliberate omission. Here is the whole product surface.</p>
+<h2>What you get.</h2>
+<p>One calm dashboard for your own links and settings — everything below is included in a single install.</p>
 </div>
 <div class="grid3">
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Capability links</h3><p>Every share route carries a random token. A wrong or missing token answers a plain 404 — never a hint about what the route is.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span><h3>Link vault</h3><p>Links stay hidden behind a reveal button, so they are not sitting on the first screen when you open the panel in public.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/></svg></span><h3>Opaque naming</h3><p>Script and namespace names are derived hashes. Nothing in the Cloudflare dashboard spells out what the Worker is.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14.5 16 10"/></svg></span><h3>Free-plan tuned</h3><p>A warm start at module load, hashed passwords and no scheduled work unless you explicitly turn on auto-update.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Two ways in</h3><p>Self-host the wizard zip once and it installs for you in a minute. Or take the panel zip and run the installer yourself — same Worker, same settings.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4H3v12h18V4Z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></span><h3>Wallet and bot, optional</h3><p>An owner-only Telegram bot can deliver share links on request, and a client config can be generated per panel — both gated to you.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span><h3>Subscription vault</h3><p>Your share links and configs stay hidden until you press <b>Reveal links</b>, ready to copy or show as a QR code in one tap.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Private by default</h3><p>One password, your own secure path, rate limits and signed sessions. Nobody sees the dashboard unless you sign in.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/></svg></span><h3>Ready client configs</h3><p>Plain, Enhanced and ECH variants for Xray, sing-box and Clash/Mihomo, with 13–43 entries and Rescue &amp; Warp built in.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14.5 16 10"/></svg></span><h3>Clean-IP tools</h3><p>Scan from your own connection, let bve rank the results, and put your fastest clean IPs first in every subscription.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4H3v12h18V4Z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></span><h3>Telegram bot</h3><p>Optional remote control: receive spoiler-wrapped links and manage your panel from Telegram. The first chat becomes owner.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Yours alone</h3><p>Runs in your Cloudflare account on the free plan. No external server, no analytics and no third-party service in the middle.</p></article>
 </div>
 </section>
 
@@ -104,63 +103,25 @@
 
 <ol class="bigsteps">
 <li class="bstep"><span class="num">1</span><div><h3>Create an API token</h3><p>Open the <a href="https://dash.cloudflare.com/profile/api-tokens" rel="noopener noreferrer">Cloudflare API tokens</a> page and create one with <b>Workers Scripts · Edit</b>, <b>Workers KV Storage · Edit</b> and <b>Pages · Edit</b>. Give it access to <b>one account only</b>.</p></div></li>
-<li class="bstep"><span class="num">2</span><div><h3>Install</h3><p>Use the wizard for the fastest path, or unpick the zip and run <code>node install.mjs</code> yourself. Both ask for the token you just made.</p></div></li>
-<li class="bstep"><span class="num">3</span><div><h3>Sign in and save the password</h3><p>The installer prints a panel address, a username and a one-time password. Save the password then — it is shown once, and can be changed inside the panel.</p></div></li>
+<li class="bstep"><span class="num">2</span><div><h3>Open the wizard and install</h3><p>Open the <a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">wizard</a>, paste the token, choose Worker or Pages, set your password and press <b>Install</b>.</p></div></li>
+<li class="bstep"><span class="num">3</span><div><h3>Sign in and save the password</h3><p>The wizard prints your panel address and a one-time password. Save them, then sign in and reveal your links.</p></div></li>
 </ol>
 
 <div class="paths">
 <article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Wizard zip (self-host)</h3>
-<p>Download the wizard zip, deploy it into a spare account once and keep its address private. The wizard creates the Worker or Pages project in the account you pick and prints the address.</p>
-<pre class="cmd">node install.mjs --token &lt;token&gt; --name wizard</pre>
-<span class="meta">Node 18+ · keep the address private</span>
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Hosted wizard</h3>
+<p>Easiest path: open the wizard in your browser, paste your token, and it creates the panel in the account you pick.</p>
+<p style="margin-top:10px"><a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard →</a></p>
+<span class="meta">Browser only · nothing to install</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg> Self-setup zip</h3>
 <p>Download the panel zip from <a href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Releases</a>, unpack it, and run the installer with your token.</p>
-<pre class="cmd">node install.mjs --token &lt;token&gt;
-node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
+<pre class="cmd">node install.mjs --token &lt;token&gt;</pre>
 <span class="meta">Node 18+ · zero dependencies</span>
 </article>
 </div>
-
-<div class="paths" style="margin-top:12px">
-<article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/></svg> Wizard self-setup</h3>
-<p>Want your own copy of the wizard on a different account? The wizard zip installs the wizard itself.</p>
-<pre class="cmd">node install.mjs --token &lt;token&gt; --name &lt;script-name&gt;</pre>
-</article>
-<article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8h14"/></svg> Keep accounts separate</h3>
-<p>Golden rule: the wizard lives in one Cloudflare account and every panel lives in another. A problem in one cannot reach the other.</p>
-<span class="meta">see SETUP.md for the full token scope table</span>
-</article>
-</div>
-</section>
-
-<!-- ── config ── -->
-<section class="sec" id="config">
-<div class="sec-head">
-<span class="kicker">Configuration</span>
-<h2>The settings worth knowing.</h2>
-<p>Everything else lives in the panel UI. These are the ones people change first.</p>
-</div>
-<div class="tablewrap">
-<table>
-<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td>subCount</td><td>23 (max 43)</td><td>How many client entries a share list carries. Valid values step by ten from 13.</td></tr>
-<tr><td>variants</td><td>plain, enhanced, ech, silent</td><td>Four share profiles. Silent is the low-noise one for networks that react to chattier transports.</td></tr>
-<tr><td>rescueInSub</td><td>true</td><td>Appends a recovery entry to every share list, so one working route survives a bad edit.</td></tr>
-<tr><td>warpEnabled</td><td>true</td><td>Adds a wallet-backed entry. The private key never leaves your panel.</td></tr>
-<tr><td>rescueEnabled</td><td>true</td><td>Toggles the recovery entry on its own.</td></tr>
-<tr><td>frontingDomains</td><td>www.speedtest.net, www.cloudflare.com</td><td>Hostnames used in the transport layer to blend with ordinary traffic.</td></tr>
-<tr><td>autoUpdate</td><td>false</td><td>Only when on does the Worker schedule anything. Off keeps you inside the free request budget.</td></tr>
-<tr><td>dohEnabled</td><td>false</td><td>Optional DNS-over-HTTPS helper. Off by default.</td></tr>
-</tbody>
-</table>
-</div>
-<p style="margin-top:12px;font-size:12.5px;color:var(--ink-3)">Full list with allowed values: <a href="config.html">the full configuration page</a></p>
+<p class="tip" style="margin-top:16px">Keep the wizard and every panel in separate Cloudflare accounts, and use a secondary account for both. Want to host your own wizard too? Grab <code>bve-wizard-1.6.0.zip</code> from Releases — full steps are on the <a href="setup.html">setup page</a>.</p>
 </section>
 
 <!-- ── faq ── -->
@@ -170,14 +131,12 @@ node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
 <h2>Questions people actually ask.</h2>
 </div>
 <div class="faq">
-<details><summary>Where does my API token go?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Into your own Cloudflare account — the installer calls the Cloudflare API once to create the Worker and its namespace, then stores the token in <b>your</b> panel's storage. The hosted wizard keeps nothing: no tokens, no accounts, no logs.</div></details>
-<details><summary>Do I need a paid plan?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. The defaults are picked to sit inside the free limits: one script, one namespace, warm module start, no cron unless auto-update is on. A login costs one read, and a share list is served from the same object.</div></details>
-<details><summary>Can I re-run the installer?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Yes. A second run finds the existing panel, uploads the newer code and keeps your settings, share links and password. From the wizard success screen you can also reset the password in place.</div></details>
-<details><summary>What happens if the panel does not answer?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">The installer probes the login page and retries. If a brand-new script refuses its first upload, it is deleted and recreated once automatically. If it still fails, re-run — nothing is lost.</div></details>
-<details><summary>How do backups work?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">There is no backup button, and the docs do not pretend otherwise. All state is one JSON object named <code>config</code> in your Cloudflare KV namespace; copy it from the dashboard if you want a copy. To migrate, install a fresh panel and overwrite that object.</div></details>
-<details><summary>How do I remove a panel?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Delete the Worker script and its KV namespace in the Cloudflare dashboard. Both names are opaque hashes with no markers, so use the panel address from your install result to find them.</div></details>
-<details><summary>Is the bot required?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. If you set a bot token, the first person who messages the bot becomes the owner — there is no pairing code to copy. It never sends a wallet private key.</div></details>
-<details><summary>How private is it, really?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Honest answer: hardening raises the cost of reading the bundle and removes obvious fingerprints, but Cloudflare still sees your account's traffic and the panel is still reachable at its address. It is a private panel, not an invisible one.</div></details>
+<details><summary>Where does my API token go?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Only to Cloudflare during your install. The hosted wizard keeps nothing — no tokens, no accounts, no logs — and the installed panel keeps the token in your own account for updates.</div></details>
+<details><summary>Do I need a paid plan?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. A free Cloudflare account is enough. The defaults are chosen to stay inside the free plan, and background work is off unless you turn on auto-update.</div></details>
+<details><summary>How do I update the panel?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Open <b>Settings → Update</b>, press <b>Check for updates</b>, then <b>Apply update</b>. Your settings, links and password stay intact. You can also re-run the wizard with the same account and token.</div></details>
+<details><summary>Is the Telegram bot required?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">No. If you connect a bot, the first private chat that messages it becomes the owner — there is no pairing code. The bot never sends your Warp private key.</div></details>
+<details><summary>How private is it, really?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">It is a private panel, not an invisible one. Your links are hidden from casual view and protected by a password, but Cloudflare still sees traffic to your account. Keep your address and links to yourself.</div></details>
+<details><summary>Is there any risk to my Cloudflare account?<span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></summary><div class="ans">Yes. Cloudflare's Terms of Service §2.2.1(j) restricts proxy use without permission, and an account can be limited or deactivated. That is why bve recommends a separate secondary account you can afford to lose.</div></details>
 </div>
 </section>
 
@@ -185,7 +144,7 @@ node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
 <section class="sec" id="screens">
 <div class="sec-head">
 <span class="kicker">Screens</span>
-<h2>A quiet interface at v1.5.9.</h2>
+<h2>A quiet interface at v1.6.0.</h2>
 <p>Wizard, login, first run, subscriptions, clean IPs and settings — the same dot-grid backdrop and coral theme throughout.</p>
 </div>
 <div class="shots">
@@ -201,35 +160,36 @@ node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
 <!-- ── docs ── -->
 <section class="sec" id="docs">
 <div class="sec-head">
-<span class="kicker">Documentation</span>
-<h2>Everything else, in the repo.</h2>
-<p>These pages ship with the source and stay in step with each release.</p>
+<span class="kicker">Guides</span>
+<h2>Help when you need it.</h2>
+<p>Short guides for setup and settings, plus the full reference when you want every detail.</p>
 </div>
 <div class="docs">
-<a class="doc" href="docs.html" rel="noopener noreferrer"><h3>README <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>The short tour: what it is, how to install, how it is laid out.</p><span class="mono">docs.html</span></a>
-<a class="doc" href="setup.html" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token creation, wizard flow, zip flags, first-run settings, updates and troubleshooting.</p><span class="mono">setup.html</span></a>
-<a class="doc" href="config.html" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default, allowed values and the free-plan budget table.</p><span class="mono">config.html</span></a>
-<a class="doc" href="docs.html#architecture" rel="noopener noreferrer"><h3>Architecture <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Routes, auth model, KV schema, wizard flow and the threat model.</p><span class="mono">docs.html</span></a>
-<a class="doc" href="docs.html#development" rel="noopener noreferrer"><h3>Development <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Build, harden, test, pack and release procedure — plus the test map.</p><span class="mono">docs.html</span></a>
-<a class="doc" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and a SHA-256 list for each release.</p><span class="mono">releases</span></a>
+<a class="doc" href="setup.html" rel="noopener noreferrer"><h3>Setup guide <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Token, install, first run and troubleshooting.</p><span class="mono">setup.html</span></a>
+<a class="doc" href="config.html" rel="noopener noreferrer"><h3>Configuration <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Every setting, its default and what it changes.</p><span class="mono">config.html</span></a>
+<a class="doc" href="faq.html" rel="noopener noreferrer"><h3>FAQ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Common questions about install, updates and privacy.</p><span class="mono">faq.html</span></a>
+<a class="doc" href="docs.html" rel="noopener noreferrer"><h3>Docs index <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>All guides and repository documents in one place.</p><span class="mono">docs.html</span></a>
+<a class="doc" href="policy.html" rel="noopener noreferrer"><h3>Privacy &amp; terms <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>What bve keeps, what it does not, and the terms of use.</p><span class="mono">policy.html</span></a>
+<a class="doc" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer"><h3>Releases <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></h3><p>Panel zip, wizard zip, full source and SHA-256 checksums.</p><span class="mono">releases</span></a>
 </div>
 
 <div class="callout">
 <div class="txt">
 <h2>Ready when you are.</h2>
-<p>One token, one minute, your own account. The wizard shows you every step in a live log.</p>
+<p>One token, one minute, your own account. The wizard walks you through every step.</p>
 </div>
-<a class="btn" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Get the release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>
 </section>
 </main>
 
 <footer class="foot"><div class="shell">
 <div class="foot-in">
-<span>bve — a single-owner panel for Cloudflare Workers.</span>
-<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
+<span>bve — a private panel for one person, in your own account.</span>
+<nav aria-label="Footer"><a href="index.html">Overview</a><a href="setup.html">Setup</a><a href="config.html">Config</a><a href="faq.html">FAQ</a><a href="docs.html">Docs</a><a href="policy.html">Policy</a><a href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Wizard</a><a href="https://github.com/ILIV007/bve" rel="noopener noreferrer">GitHub</a></nav>
 </div>
-<p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default · Theme choice is kept in your browser only</p>
+<p>MIT licensed · No analytics, no cookies, no external fonts · Free-plan friendly by default</p>
+<p>Thanks to <a href="https://github.com/bia-pain-bache/BPB-Worker-Panel" rel="noopener noreferrer">BPB-Worker-Panel</a>, <a href="https://github.com/cmliu/edgetunnel" rel="noopener noreferrer">edgetunnel</a>. · News: <a href="https://t.me/ILIVIR3" rel="noopener noreferrer">@ILIVIR3</a></p>
 </div></footer>
 
 <script src="assets/site.js" defer></script>

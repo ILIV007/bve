@@ -1,6 +1,6 @@
 {
   "name": "bve",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "bve — personal Cloudflare Worker panel (single-user). Agent: Rick",
@@ -12,6 +12,7 @@
     "test:wizard": "node --test tests/wizard.test.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:local": "node scripts/local-dev.mjs",
+    "screens": "node scripts/capture-screens.mjs",
     "verify:final": "node scripts/verify-final.mjs",
     "verify:legacy": "node scripts/verify-legacy.mjs",
     "verify": "npm test && node --test tests/wizard.test.mjs && node --test tests/integration.test.mjs && node scripts/verify-routes.mjs && node scripts/verify-final.mjs && node scripts/verify-legacy.mjs && node scripts/verify-wizard.mjs && node scripts/verify-ui.mjs && node scripts/verify-deploy.mjs",

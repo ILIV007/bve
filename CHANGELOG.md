@@ -2,25 +2,45 @@
 
 Agent: Rick
 
-## v1.5.9 — short remarks, owner toggles, release packaging (current) — 2026-12-19
+## v1.6.0 — model-named remarks, spoiler-only bot links, review polish (current) — 2026-12-23
 
-- **Remarks name the config model (owner's call, 2026-12-23):** the tail is now the
-  protocol family — `🤿 Bve <n> · vless`, `· trojan`, `· ss` — instead of the bare
-  transport (`ws` / `xhttp` / `grpc`); fronted links read `🤿 Bve <n> · clean IP · vless`.
-  Silent variant still drops remarks; Rescue (🛟) / Warp (🛡️) keep their own shapes.
-- **Telegram first message carries no link (2026-12-23):** the ownership claim now
-  reads "No links in the first message — use /help to open the menu." and every link
-  the bot ever sends (/subs, /sub, /qr, /link) is `<tg-spoiler>`-wrapped.
+- **Version 1.6.0 everywhere:** `package.json` / `package-lock.json`, `src/config.js` (`VERSION`),
+  README, docs, the docs site, the hosted-wizard manifest (`latest.json` → `"version":"1.6.0"`)
+  and the release zips. Existing 1.5.9 panels now see **Update available** in
+  **Settings → Update** (upgrade-only semver compare) and can update in place through the
+  same wizard release base; no KV migration or re-install is required. Release artifacts:
+  `bve-panel-1.6.0.zip`, `bve-wizard-1.6.0.zip`, `bve-1.6.0-source.zip`, `SHA256SUMS.txt`.
+- **Remarks name the config model (owner's call, 2026-12-23):** the tail is the protocol
+  family — `🤿 Bve <n> · vless`, `· trojan`, `· ss` — instead of the bare transport
+  (`ws` / `xhttp` / `grpc`); fronted links read `🤿 Bve <n> · clean IP · vless`. Silent
+  variant still drops remarks; Rescue (🛟) / Warp (🛡️) keep their own shapes.
+- **Telegram first message carries no link (2026-12-23):** the ownership claim now reads
+  "No links in the first message — use /help to open the menu." and every link the bot ever
+  sends (`/subs`, `/sub`, `/qr`, `/link`, the submission menus) is `<tg-spoiler>`-wrapped.
+- **Review polish:** the wizard's `readCappedJson` now reads `/api/*` bodies through the
+  16 KB stream cap — a chunked request without `Content-Length` is rejected at the cap
+  (413) and its reader cancelled, instead of `request.text()` buffering the whole body
+  first; an unused dead local in `src/protocols/session.js` was removed; docs, README,
+  site and release names are synchronized for 1.6.0.
 - **Abuse-triangle cleanup (2026-12-23):** Cloudflare's Terms of Service §2.2.1(j) forbids
   using Cloudflare services to provide a VPN or similar proxy service without written
   permission — that is the root cause of the account-level blocks (`error code: 1101`,
-  "User was deactivated"), not a code bug. Mitigations shipped: the live hosted-wizard URL
-  is no longer published anywhere in the repo, pages site, repo metadata or release notes;
-  README/site carry an honest ToS risk note; the wizard account was renamed to a neutral
-  name, its all-permission, never-expiring API token was deleted and replaced with a
-  scoped `wizard-deploy` token (Workers Scripts RW + Account Settings Read, expires
-  2027-12-23) stored outside the repo. Docs site now carries the screenshot gallery
-  (README keeps a single image).
+  "User was deactivated"), not a code bug. Mitigations shipped: README/site carry an honest
+  ToS risk note; the wizard account was renamed to a neutral name, its all-permission,
+  never-expiring API token was deleted and replaced with a scoped `wizard-deploy` token
+  (Workers Scripts RW + Account Settings Read, expires 2027-12-23) stored outside the
+  repo. Docs site now carries the screenshot gallery (README keeps a single image).
+- **README & repository polish (2026-12-23):** README rewritten as a project/panel
+  introduction (install, features, updating, risk note, links) instead of implementation
+  notes; the duplicate Special Thanks section was folded into a shorter Credits & thanks;
+  the hosted wizard link (`https://iv.ivbve.workers.dev/`) and GitHub Pages site
+  (`https://iliv007.github.io/bve/`) are now listed in the README and site; the docs site
+  landing and docs page were shortened to usage-focused content.
+- **Docs/site:** README, SETUP, CONFIGURATION, ARCHITECTURE, DEVELOPMENT and the
+  coral-themed GitHub Pages site rebuilt for **v1.6.0**; full verify gate green.
+
+## v1.5.9 — short remarks, owner toggles, release packaging — 2026-12-19
+
 - **First-run bar + prominent bot card + GitHub header link (v1.5.9):** on the first login
   in a browser, a minimal bar at the bottom offers to run the browser-side setup in order
   (clean-IP scan → speed ranking → Warp → Rescue enable + save), once per browser
@@ -29,9 +49,8 @@ Agent: Rick
   showing only the repository name (`owner/repo`, derived from `cfg.repoUrl`) when clicked —
   it is a button, never a link to the repository (http(s)-only, blank hides the mark).
   11 new i18n keys in all 9 languages (catalogue 211).
-- **Short, clean remarks:** `🤿 Bve <n> · <model>` — the tail is `vless`, `trojan`, or `ss`
-  (`clean IP · <model>` for fronted links); Warp (🛡️) and Rescue (🛟) own their emoji and are the extra
-  entries. Domain variety kept (`www.speedtest.net` / `www.cloudflare.com` stay in the
+- **Short, branded remarks:** `🤿 Bve <n> · <label>` with Warp (🛡️) and Rescue (🛟) keeping their
+  own emoji (model naming lands in v1.6.0 above). Domain variety kept (`www.speedtest.net` / `www.cloudflare.com` stay in the
   pool); SNI variants follow the first fronted pair.
 - **Warp + Rescue toggles, on by default:** `warpEnabled` / `rescueEnabled` settings in
   the panel and API; entries scale with `subCount` (`clamp(1..3, floor((n−23)/10)+1)`:
@@ -114,7 +133,7 @@ Agent: Rick
 
 ## v1.5.3 — redesign + link vault + clean-IP scanner — 2026-12-12
 
-- Full visual redesign (OpenClaw-style dark/light token system; coral/orange-red palette
+- Full visual redesign (dark/light token system; coral/orange-red palette
   restored in v1.5.9), single-disclosure language picker, English default, 9 languages.
 - **Link vault:** subscription links hidden behind a reveal button; Rescue and Silent live
   in the reveal region.

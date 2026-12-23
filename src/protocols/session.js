@@ -164,9 +164,8 @@ async function handleUdp(buffer, send, firstPrefix, style, deps, cfg) {
       // Answer with a trojan UDP header pointing back at the DNS resolver.
       const resp = await dohExchange(payload, fetchFn, upstream);
       if (resp) {
-        const hostBytes = enc.encode('1.1.1.1');
+        // Trojan UDP header: command 3, IPv4 1.1.1.1, port 53, length, CRLF.
         const head = concatBytes(new Uint8Array([1]), new Uint8Array([1, 1, 1, 1]), new Uint8Array([0, 53, (resp.length >> 8) & 0xff, resp.length & 0xff, 0x0d, 0x0a]));
-        void hostBytes;
         await emit(concatBytes(head, resp));
       }
       continue;

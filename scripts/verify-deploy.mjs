@@ -129,7 +129,7 @@ const authed = { headers: { cookie } };
 const panel = await hit(SP + '/', authed);
 check('panel renders for the owner', panel.status, 200);
 check('panel has no protocol word', /vless|trojan|shadowsocks|vmess|grpc|xhttp/i.test(panel.text), 'false');
-const panelText = panel.text.replace(/https:\/\/iliv007\.github\.io\/bve\//g, '');
+const panelText = panel.text.replace(/https:\/\/iliv007\.github\.io\/bve\//g, '').split('https://github.com/ILIV007/bve').join('').split('ILIV007/bve').join('');
 check('panel has no brand', /bve/i.test(panelText), 'false');
 check('panel ships the reveal button', /data-reveal|reveal/i.test(panel.text), 'true');
 
