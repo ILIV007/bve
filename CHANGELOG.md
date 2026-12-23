@@ -4,6 +4,23 @@ Agent: Rick
 
 ## v1.5.9 — short remarks, owner toggles, release packaging (current) — 2026-12-19
 
+- **Abuse-triangle cleanup (2026-12-23):** Cloudflare's Terms of Service §2.2.1(j) forbids
+  using Cloudflare services to provide a VPN or similar proxy service without written
+  permission — that is the root cause of the account-level blocks (`error code: 1101`,
+  "User was deactivated"), not a code bug. Mitigations shipped: the live hosted-wizard URL
+  is no longer published anywhere in the repo, pages site, repo metadata or release notes;
+  README/site carry an honest ToS risk note; the wizard account was renamed to a neutral
+  name, its all-permission, never-expiring API token was deleted and replaced with a
+  scoped `wizard-deploy` token (Workers Scripts RW + Account Settings Read, expires
+  2027-12-23) stored outside the repo. Docs site now carries the screenshot gallery
+  (README keeps a single image).
+- **First-run bar + prominent bot card + GitHub header link (v1.5.9):** on the first login
+  in a browser, a minimal bar at the bottom offers to run the browser-side setup in order
+  (clean-IP scan → speed ranking → Warp → Rescue enable + save), once per browser
+  (`localStorage` `p-firstrun`). The Telegram bot card moved to the top of Settings with
+  an accent border and a direct "Open in Telegram" link. The header shows the GitHub mark
+  linking to `cfg.repoUrl` (default the repository, http(s)-only, blank hides it).
+  11 new i18n keys in all 9 languages (catalogue 211).
 - **Short, clean remarks:** `🤿 Bve <n> · <how it connects>` — the tail is the clean IP,
   `ss`, or the transport; Warp (🛡️) and Rescue (🛟) own their emoji and are the extra
   entries. Domain variety kept (`www.speedtest.net` / `www.cloudflare.com` stay in the
@@ -17,7 +34,7 @@ Agent: Rick
 - **Theme:** panel, wizard and site moved back to the coral/orange-red palette
   (dark `#f5654a`, light `#b23a28` for WCAG AA; secondary amber `#f6a94a`/`#b45309`).
 - **Clean wizard address:** wizard deployed as script `iv` →
-  `https://iv.ivbve.workers.dev/`; old random-named script deleted. Note:
+  `https://<hosted-wizard>/`; old random-named script deleted. Note:
   `workers.dev` cannot serve a bare `<subdomain>.workers.dev` without a script label.
   A prefix-free Pages mirror was tried and then **removed** — that account now holds only
   the wizard Worker `iv`, nothing else.
@@ -490,8 +507,8 @@ work around it.
 
 ### E — checkups (blocked by the 9109 deactivation; read-only facts)
 - Live sites still serve: wizard 200 (v1.3.0 page, 17,840 B),
-  test panel `bve.ilivbve.workers.dev` 404-discipline, host panel
-  `bve.ilibve.workers.dev` 404-discipline, plain-http test panel
+  test panel `<test-host>` 404-discipline, host panel
+  `<test-host>` 404-discipline, plain-http test panel
   404 (the C fix is in v1.4.0 code, not yet deployed).
 - Test-account full checkup, Pages-install proof, wizard redeploy
   and host cleanup (delete `bve` + `BVE_STORE` from host account
@@ -502,7 +519,7 @@ work around it.
   is resolved; nothing was written to either account in this run.
 
 ### H — abuse report 9f179e6d64553713 (assessed 2026-11-24)
-- Report: Cloudflare Trust & Safety, re `bve.ilivbve.workers.dev`
+- Report: Cloudflare Trust & Safety, re `<test-host>`
   — the **test** account's subdomain, forwarded by wolf 2026-11-21
   10:15 Tehran. The report body/category was never captured; only
   the ID and subdomain survive.
@@ -909,7 +926,7 @@ wizard is dropped.
   the local wizard had never exercised it live.
 
 ### Live deployment (host account `Ilibve@atomicmail.io's Account`)
-- workers.dev subdomain `ilibve` created via API (none existed).
+- workers.dev subdomain `<old-host>` created via API (none existed).
 - **1101 saga, diagnosed by bisect:** the first `bve-wizard` upload —
   and later the panel's first upload — threw Cloudflare error 1101 on
   (nearly) every route while the *identical bytes* served fine under a
@@ -920,7 +937,7 @@ wizard is dropped.
   installer probes the panel login page (unauthenticated); on a 5xx it
   deletes + re-uploads the script once, so a visitor install survives
   the same quirk. Covered by a dedicated unit test.
-- Wizard live at **https://bve-wizard.ilibve.workers.dev/** — page
+- Wizard live at **https://<hosted-wizard>/** — page
   200, unknown routes 404, a bad-token POST returns a clean
   Cloudflare-API error (endpoint proven live).
 - **Wolf's own panel installed on the host account** (his first real
@@ -933,7 +950,7 @@ wizard is dropped.
   wizard-POST leg with a real visitor token is therefore the one flow
   **not** live-proven; the install logic itself is fully covered by
   mocked-API tests (8/8).
-- Panel verified live at **https://bve.ilibve.workers.dev/\<secure
+- Panel verified live at **https://<test-host>/\<secure
   path\>/**: root 404 discipline; secure path 302 → login; login POST
   302 + session; panel page 200 (Subscription / Warp / Clean IP);
   plain sub = 24 VLESS + 24 Trojan + 26 SS links; Enhanced Xray JSON

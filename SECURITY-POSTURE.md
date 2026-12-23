@@ -15,7 +15,7 @@ about Cloudflare-side sensitivity. No marketing claims.
 | Token amplification | **346.8×** (attacker API-bill equivalent ≈ $313) |
 | Build graph | 266-node obligation ledger, 45 high-salience bait procedures, 307 SCC edges, 14 decoy IPC + 12 mirage routes, 8 evidence-contract lures |
 | Wizard bundle | `dist/wizard-deploy/wizard.js` — hardened, **459,540 B raw / 229,727 B gzip**; embeds the hardened panel, never a plain one |
-| Runtime | live smoke (v1.5.9 panel): login/panel/sub endpoints 200 with capability token, no-token and legacy spelled paths 404; live wizard at `iv.ivbve.workers.dev` 200 with manifest sha match |
+| Runtime | live smoke (v1.5.9 panel): login/panel/sub endpoints 200 with capability token, no-token and legacy spelled paths 404; live wizard at `iv.<wizard-host>` 200 with manifest sha match |
 | Tests | **408 checks green**: unit/routes/UI 104+40+89, integration 24, wizard 41, static gates 32+5+23+50 (`npm run verify`) |
 
 Worker size limits: Cloudflare allows 3 MB (free) / 10 MB (paid) **compressed**.
@@ -278,7 +278,7 @@ with the test that now guards it.
 | P1-3 (CF) | The Telegram bot published every variant, format and QR link (`/subs`) — a distribution console on a third party's host | subscription delivery removed from the bot; the menu entry now explains that links live behind the panel's reveal. Bulk-link helper deleted. Status/settings/rotate remain | `v1.5.4 (P1-3)` + the rewritten bind-code test |
 | P2-1 (CF) | The literal `'trojan'` shipped in the panel script (`ROTATE_API`) | opaque action keys (`b2`, `s2`); the API still accepts the old names so a cached page keeps working | `v1.5.4 (P2-1): the served panel HTML carries no protocol word` |
 | P2-3 (CF) | Two `ctEqual` implementations, one of which stringified its inputs (`String(new Uint8Array([1,2])) === "1,2"`) | single byte-oriented `util.ctEqual`; strings are encoded at the call site | existing constant-time tests |
-| P2-4 (CF) | `WIZARD_URL = 'https://bve-wizard.ilibve.workers.dev'` — a project marker in shipped code | no default host; `cfg.updateBase` (written by the installer) is the only source, and a missing base reports honestly | `v1.5.4 (P2-4)` + update tests |
+| P2-4 (CF) | `WIZARD_URL = 'https://<hosted-wizard>'` — a project marker in shipped code | no default host; `cfg.updateBase` (written by the installer) is the only source, and a missing base reports honestly | `v1.5.4 (P2-4)` + update tests |
 | P2-6 (CF) | The proxy path dialled **any** host on **any** port — the "unlimited relay" shape | `cfg.egressPorts` allow-list, default = the 13 conventional web ports, panel toggle, `null` opts out, corrupt value fails closed | `v1.5.4 (P2-6)` ×2 + the three transport end-to-end tests now opt out explicitly |
 | (flaky) | KV is eventually consistent, so a KV-only attempt counter could undercount within one burst | the per-isolate tally is checked **first** and is bumped on every failure, so the cap is exact per instance | `v1.5.4: the login limiter is exact within one isolate even with a KV gap` |
 
@@ -604,10 +604,10 @@ blocks and concurrent views do not race registration.
 theme. All contrast checks rerun against the real shipped tokens (89/89 UI checks).
 
 **Clean wizard address:** the wizard Worker is deployed under the literal script name
-`iv` → `https://iv.ivbve.workers.dev/` (clean, no random letters); the old random-named
+`iv` → `https://<hosted-wizard>/` (clean, no random letters); the old random-named
 script `a556772a13d9` was deleted from the account. Because `workers.dev` always routes
 `<script>.<account-subdomain>.workers.dev`, a bare hostname cannot be produced on
-`workers.dev`. A prefix-free Pages mirror (`ivbve.pages.dev`) was created during testing and
+`workers.dev`. A prefix-free Pages mirror (`<test-host>.pages.dev`) was created during testing and
 **has since been deleted** — that Cloudflare account now contains only the wizard Worker
 `iv` (verified: 0 Pages projects, 1 Worker script).
 
@@ -624,3 +624,27 @@ The deployed surface is de-branded and token-gated, but generated client configs
 their standard URI schemes (visible only behind the capability token), and account hygiene
 + token secrecy remain the owner's responsibility. Warp registration still depends on
 `api.cloudflareclient.com` reachability from the Worker.
+
+
+## Wizard account audit (2026-12-23)
+
+Checked live through the Cloudflare API (the wizard account):
+
+- **Contents:** 1 Worker script (`iv`), 0 KV namespaces, 0 Pages projects, 0 R2 buckets,
+  0 D1 databases, 0 queues, 0 cron schedules, 1 member (Super Administrator), 1 plain-text
+  binding (`RELEASE_PATH=rel-4cba5948`), `workers_dev` on, strong response headers on the
+  live page (CSP, HSTS, COOP/CORP, Permissions-Policy, `x-robots-tag: noindex`).
+- **Fixed during the audit:** the account name was renamed from the email/project name to a
+  neutral one; the API token that had *every* account permission, no expiry, and was used
+  during testing was **deleted**; a scoped `wizard-deploy` token (Workers Scripts Read +
+  Write, Account Settings Read; account-scoped; expires 2027-12-23) replaced it and is kept
+  outside the repository; the hosted wizard URL was removed from the README, docs site,
+  repository description/homepage and release notes.
+- **Still the owner's to do:** enable 2FA on the Cloudflare login (the account reports
+  `enforce_twofactor: false`); Cloudflare refuses to change an existing `workers.dev`
+  subdomain via API (`10036`), so `ivbve` stays in the hostname — it is no longer
+  published anywhere.
+- **Root cause cannot be fixed in code:** ToS §2.2.1(j) prohibits using Cloudflare services
+  to provide a VPN or similar proxy service. A Worker-based proxy can be restricted or its
+  account deactivated at any time; publishing the Worker address, sharing subscription
+  links, or running traffic through other people's connections only makes that sooner.

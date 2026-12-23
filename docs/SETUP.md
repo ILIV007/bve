@@ -46,7 +46,7 @@ Telegram and troubleshooting. For a one-page tour see the [README](../README.md)
 
 ## 1. Hosted wizard (easiest)
 
-1. Open **<https://iv.ivbve.workers.dev/>**.
+1. Open the wizard address you deployed (or the private address your host shared with you — it is not published in this repo).
 2. Paste your API token. The account is detected automatically (pick it if the token sees
    several accounts).
 3. Choose the target:

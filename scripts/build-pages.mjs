@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 
 const V = '1.5.9';
-const WIZ = 'https://iv.ivbve.workers.dev/';
+const RELEASES = 'https://github.com/ILIV007/bve/releases';
 const REPO = 'https://github.com/ILIV007/bve';
 
 const HEAD = (title, desc) => `<!doctype html>
@@ -105,6 +105,7 @@ page({
 <div class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg></span><h3>One of: a browser or Node 18+</h3><p>The hosted wizard needs only a browser. The zip installer and the manual method need Node 18 or newer — no <code>npm install</code>, no dependencies.</p></div>
 </div>
 <div class="prose" style="margin-top:16px">
+<div class="tip"><b>Terms of Service — read this first.</b> Cloudflare's Terms of Service §2.2.1(j) forbid using Cloudflare services to provide a VPN or other similar proxy service without written permission. A Worker-based proxy can be restricted — or its account deactivated with <code>error code: 1101</code> — at any time. Keep the panel on a secondary account you can lose, never publish your Worker address or share links, and rotate keys if a link leaks.</div>
 <div class="tip"><b>Golden rule: separate accounts.</b> Keep the wizard in one Cloudflare account and every panel in another. A mistake, a leaked token or a complaint against one then cannot reach the other. Both accounts are free.</div>
 <div class="tip"><b>Use a secondary account, not your main one.</b> Create a dedicated free Cloudflare account for this project. A mistake, a leaked token or an abuse report then stays away from the account holding your domains and other services.</div>
 <div class="tip"><b>Brand-new account? Open Workers &amp; Pages once first.</b> In the new account, open <b>Workers &amp; Pages</b> in the Cloudflare dashboard and let it create/confirm your <code>*.workers.dev</code> subdomain — keep that tab open until the domain is created. A fresh account has no <code>workers.dev</code> subdomain yet, and the wizard needs one to publish the panel. You can also set it from <b>Dashboard → Workers &amp; Pages → your subdomain → Change</b>.</div>
@@ -151,13 +152,13 @@ page({
 </section>
 
 <section class="block" id="wizard">
-<h2>Method A · Hosted wizard</h2>
-<p class="sub">Nothing to download. The wizard verifies the token, lists the accounts it can reach, and creates the Worker or Pages project for you.</p>
+<h2>Method A · Wizard zip (self-host)</h2>
+<p class="sub">Download the wizard zip, deploy it into a spare Cloudflare account once, and keep its address private. The wizard then verifies your token, lists the accounts it can reach, and creates the Worker or Pages project for you.</p>
 <div class="paths">
 <article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Open the wizard</h3>
-<pre class="cmd">${WIZ}</pre>
-<span class="meta">no install · works on mobile</span>
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Deploy the wizard zip</h3>
+<pre class="cmd">node install.mjs --token &lt;token&gt; --name wizard</pre>
+<span class="meta">Node 18+ · one command · keep the address private</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.4 3 7.9 7 9 4-1.1 7-4.6 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg> What it creates</h3>
@@ -321,9 +322,9 @@ node install.mjs --token &lt;api-token&gt; --name &lt;script-name&gt;</pre>
 <div class="callout">
 <div class="txt">
 <h2>Token ready?</h2>
-<p>Method A is the shortest route: paste the token, pick the account, press install.</p>
+<p>Grab the release zips: the wizard zip self-hosts the installer, the panel zip installs with one command.</p>
 </div>
-<a class="btn" href="${WIZ}" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="${RELEASES}" rel="noopener noreferrer">Get the release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>`,
 });
 

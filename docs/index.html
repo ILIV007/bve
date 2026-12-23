@@ -46,7 +46,7 @@
 <h1>A quiet panel for <em>one</em> person, in your own account.</h1>
 <p class="lede">bve is a personal dashboard that runs as a single Cloudflare Worker. It keeps your share links, client configs and Telegram bot in one place — no build step, no shared service, no account on someone else's server.</p>
 <div class="cta">
-<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Install with the wizard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Download release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 <a class="btn ghost" href="setup.html">Read the setup guide</a>
 </div>
 <ul class="chips">
@@ -89,7 +89,7 @@
 <article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span><h3>Link vault</h3><p>Links stay hidden behind a reveal button, so they are not sitting on the first screen when you open the panel in public.</p></article>
 <article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5L21 12"/></svg></span><h3>Opaque naming</h3><p>Script and namespace names are derived hashes. Nothing in the Cloudflare dashboard spells out what the Worker is.</p></article>
 <article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14.5 16 10"/></svg></span><h3>Free-plan tuned</h3><p>A warm start at module load, hashed passwords and no scheduled work unless you explicitly turn on auto-update.</p></article>
-<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Two ways in</h3><p>The hosted wizard installs for you in a minute. Or take the zip and run the installer yourself — same Worker, same settings.</p></article>
+<article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Two ways in</h3><p>Self-host the wizard zip once and it installs for you in a minute. Or take the panel zip and run the installer yourself — same Worker, same settings.</p></article>
 <article class="card"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4H3v12h18V4Z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></span><h3>Wallet and bot, optional</h3><p>An owner-only Telegram bot can deliver share links on request, and a client config can be generated per panel — both gated to you.</p></article>
 </div>
 </section>
@@ -110,10 +110,10 @@
 
 <div class="paths">
 <article class="path">
-<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Hosted wizard</h3>
-<p>Nothing to download. The wizard creates the Worker or Pages project in the account you pick and prints the address.</p>
-<pre class="cmd">open  https://iv.ivbve.workers.dev/</pre>
-<span class="meta">no install · works on mobile</span>
+<h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg> Wizard zip (self-host)</h3>
+<p>Download the wizard zip, deploy it into a spare account once and keep its address private. The wizard creates the Worker or Pages project in the account you pick and prints the address.</p>
+<pre class="cmd">node install.mjs --token &lt;token&gt; --name wizard</pre>
+<span class="meta">Node 18+ · keep the address private</span>
 </article>
 <article class="path">
 <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16"/></svg> Self-setup zip</h3>
@@ -181,6 +181,23 @@ node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
 </div>
 </section>
 
+<!-- ── screens ── -->
+<section class="sec" id="screens">
+<div class="sec-head">
+<span class="kicker">Screens</span>
+<h2>A quiet interface at v1.5.9.</h2>
+<p>Wizard, login, first run, subscriptions, clean IPs and settings — the same dot-grid backdrop and coral theme throughout.</p>
+</div>
+<div class="shots">
+<figure class="shot"><img src="screenshots/wizard.png" alt="Wizard — install into your own account with a live terminal" loading="lazy" width="1600" height="1000"><figcaption>Wizard — install into your own account with a live terminal</figcaption></figure>
+<figure class="shot"><img src="screenshots/panel-login.png" alt="Login — one password, one field, the same dot-grid backdrop" loading="lazy" width="1600" height="1000"><figcaption>Login — one password, one field, the same dot-grid backdrop</figcaption></figure>
+<figure class="shot"><img src="screenshots/panel-firstrun.png" alt="First run — one minimal bar runs the browser-side setup in order" loading="lazy" width="1600" height="1000"><figcaption>First run — one minimal bar runs the browser-side setup in order</figcaption></figure>
+<figure class="shot"><img src="screenshots/panel-dashboard.png" alt="Subscriptions — links stay hidden until you press Reveal links" loading="lazy" width="1600" height="1000"><figcaption>Subscriptions — links stay hidden until you press Reveal links</figcaption></figure>
+<figure class="shot"><img src="screenshots/panel-cleanip.png" alt="Clean IPs — scan from your own connection and save a ranking" loading="lazy" width="1600" height="1000"><figcaption>Clean IPs — scan from your own connection and save a ranking</figcaption></figure>
+<figure class="shot"><img src="screenshots/panel-settings.png" alt="Settings — the Telegram bot card sits first and is hard to miss" loading="lazy" width="1600" height="1000"><figcaption>Settings — the Telegram bot card sits first and is hard to miss</figcaption></figure>
+</div>
+</section>
+
 <!-- ── docs ── -->
 <section class="sec" id="docs">
 <div class="sec-head">
@@ -202,7 +219,7 @@ node install.mjs --token &lt;token&gt; --password '&lt;new&gt;'</pre>
 <h2>Ready when you are.</h2>
 <p>One token, one minute, your own account. The wizard shows you every step in a live log.</p>
 </div>
-<a class="btn" href="https://iv.ivbve.workers.dev/" rel="noopener noreferrer">Open the installer <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
+<a class="btn" href="https://github.com/ILIV007/bve/releases" rel="noopener noreferrer">Get the release zips <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg></a>
 </div>
 </section>
 </main>

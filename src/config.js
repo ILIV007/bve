@@ -125,6 +125,7 @@ export function defaultConfig() {
     // all. A hardcoded public project URL linked every deployment to a
     // page describing exactly what the panel is.
     guidesUrl: '',
+    repoUrl: 'https://github.com/ILIV007/bve',
     autoUpdate: false,
     // Filled by the wizard at install: {target:'worker'|'pages',
     // accountId, project?} — the panel needs it to re-upload itself.
@@ -169,7 +170,7 @@ export function applyDefaults(cfg) {
   // capability route when the token is absent — that would leave a DoH proxy
   // open to anyone. Keep it only where it can actually be gated.
   if (cfg.dohEnabled === undefined) cfg.dohEnabled = !!cfg.subToken;
-  for (const k of ['nat64', 'dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName', 'guidesUrl']) {
+  for (const k of ['nat64', 'dohUpstream', 'echServerName', 'fingerprint', 'frontingDomains', 'warpNoise', 'warpAttemptAt', 'rescueInSub', 'repoUrl', 'warpEnabled', 'rescueEnabled', 'portsTls', 'portsPlain', 'updateToken', 'autoUpdate', 'deploy', 'botToken', 'botSecret', 'botChatId', 'botUsername', 'botRepliedChats', 'subCount', 'cleanIPRanking', 'cleanIPRankedAt', 'lang', 'installCompleted', 'panelName', 'guidesUrl']) {
     if (cfg[k] === undefined) cfg[k] = d[k];
   }
   if (!legacy) for (const k of stealth) if (cfg[k] === undefined) cfg[k] = d[k];
@@ -180,6 +181,9 @@ export function applyDefaults(cfg) {
   // so a hand-edited KV value cannot put a javascript: URL in the page.
   if (typeof cfg.guidesUrl !== 'string' || !/^https?:\/\//i.test(cfg.guidesUrl.trim())) cfg.guidesUrl = '';
   else cfg.guidesUrl = cfg.guidesUrl.trim();
+  // v1.5.9: GitHub link in the header. Same rule: http(s) only, or absent.
+  if (typeof cfg.repoUrl !== 'string' || !/^https?:\/\//i.test(cfg.repoUrl.trim())) cfg.repoUrl = '';
+  else cfg.repoUrl = cfg.repoUrl.trim();
   // v1.5.2: a stored config with a wrong TYPE must not take the panel down.
   // A non-array cleanIPs used to reach (.cleanIPs || []).map() and 500 every
   // subscription and the authenticated page while QR/API kept working.

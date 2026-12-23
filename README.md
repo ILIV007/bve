@@ -5,6 +5,11 @@ privacy tooling. It runs inside **one Cloudflare account** (a Worker + one KV na
 with no custom domain required. The source is open in this repository; every release ships
 **pre-hardened, self-setup zips** so you do not have to build anything to install it.
 
+![bve panel — subscriptions, links revealed](docs/screenshots/panel-dashboard.png)
+
+*The panel at v1.5.9 — same dot-grid theme as the wizard, status strip, and subscription
+links that stay hidden until you press **Reveal links**.*
+
 > **Before you start — two recommendations**
 > 1. **Use a secondary Cloudflare account, not your main one.** Sign up a separate free
 >    account just for this project, so a mistake, a leaked token or an abuse report can never
@@ -15,11 +20,15 @@ with no custom domain required. The source is open in this repository; every rel
 >    `workers.dev` subdomain yet, and the wizard needs one to publish the panel.
 
 > ### 🚀 Install yours in about a minute
-> Open the wizard → **<https://iv.ivbve.workers.dev/>**
+> Download **`bve-wizard-1.5.9.zip`** from [Releases](../../releases), unpack it and run
+> `node install.mjs --token <your-token> --name wizard`. Open the address it prints, paste
+> your own Cloudflare API token, press **Install**, and the wizard creates the KV namespace,
+> seeds unique secrets, deploys the hardened panel Worker and gives you the panel URL + a
+> one-time password.
 >
-> Paste your own Cloudflare API token, press **Install**, and the wizard creates the KV
-> namespace, seeds unique secrets, deploys the hardened panel Worker and gives you the panel
-> URL + a one-time password.
+> The owner's hosted wizard lives on a private address and is deliberately **not published
+> here**: a live `workers.dev` URL next to a project like this is the fastest way to get a
+> Cloudflare account flagged by an abuse scan.
 
 **Current version: 1.5.9** — see [`CHANGELOG.md`](CHANGELOG.md) for the full version history,
 [`SECURITY-POSTURE.md`](SECURITY-POSTURE.md) for the hardening record, and
@@ -38,13 +47,22 @@ it create your `*.workers.dev` subdomain before running the wizard.
 
 | Path | What you need | Where to start |
 | --- | --- | --- |
-| **1. Hosted wizard** (easiest) | A Cloudflare account + an API token | Open <https://iv.ivbve.workers.dev/>, paste the token, pick **Worker** (or **Pages**), press Install. |
+| **1. Wizard zip** (self-host the wizard — recommended) | Node.js 18+ + an API token | Download `bve-wizard-1.5.9.zip` from [Releases](../../releases), unpack, run `node install.mjs --token … --name wizard`, then open the address it prints. |
 | **2. Panel zip** (self-setup, no wizard) | Node.js 18+ + an API token | Download `bve-panel-1.5.9.zip` from [Releases](../../releases), unpack, run `node install.mjs --token …`. |
-| **3. Wizard zip** (self-host the wizard) | Node.js 18+ + an API token | Download `bve-wizard-1.5.9.zip` from [Releases](../../releases), unpack, run `node install.mjs --token … --name wizard`. |
+| **3. Manual upload** | A browser | Create the Worker and KV in the Cloudflare dashboard and paste `dist/worker.js` (see [`docs/SETUP.md`](docs/SETUP.md)). |
 
 Both zips are completely offline installers (no npm install, no build step): the Worker
 bundles inside are already minified and BLA-hardened. Re-running an installer updates the
 Worker in place while keeping your settings and credentials.
+
+> **Risk note — read this before you deploy.** Cloudflare's Terms of Service
+> (§2.2.1(j)) forbid using Cloudflare services to provide a virtual private network or
+> other similar proxy service without Cloudflare's written permission. A Worker-based
+> proxy can therefore be restricted, or its whole account deactivated with
+> `error code: 1101`, at any time — no code change can make that risk zero.
+> Keep the panel and the wizard on separate secondary accounts you can afford to lose,
+> never publish your Worker address or subscription links, rotate the keys if a link
+> leaks, and do not reuse the account that holds your domains or email.
 
 **Full step-by-step walkthrough:** [`docs/SETUP.md`](docs/SETUP.md) · **All settings:**
 [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) · **Project web page:**
@@ -216,15 +234,26 @@ Personal project of the owner. Reference projects keep their own licences (BPB: 
 edgetunnel: GPL-2.0); bve is a clean-room implementation and contains no code copied from
 them.
 
+## Special Thanks
+
+Projects, code and lists this one learned from — please star them:
+
+- **VLESS, Trojan [Cloudflare-workers/pages proxy script](https://github.com/yonggekkk/Cloudflare-workers-pages-vless)** by [yonggekkk](https://github.com/yonggekkk)
+- **CF-vless code author** [3Kmfi6HP](https://github.com/3Kmfi6HP/EDtunnel)
+- **CF preferred IP program author** [badafans](https://github.com/badafans/Cloudflare-IP-SpeedTest), [XIU2](https://github.com/XIU2/CloudflareSpeedTest)
+  & [bpb](https://github.com/bia-pain-bache/BPB-Worker-Panel)
+
 ## Credits & thanks
 
-Places and people this project drew on, in no particular order:
+More places and people this project drew on, in no particular order:
 
 - **[BPB-Worker-Panel](https://github.com/bia-pain-bache/BPB-Worker-Panel)** — the
   original "one Worker, one KV, a full panel" idea, the clean-IP list workflow, and the
   Pages/Workers install ergonomics the wizard is modelled on.
 - **[edgetunnel](https://github.com/cmliu/edgetunnel)** — the single-file Worker edge
   tunnel pattern that showed how far a Free-plan Worker can be pushed.
+- **[Cloudflare-workers/pages proxy script](https://github.com/yonggekkk/Cloudflare-workers-pages-vless) by [yonggekkk](https://github.com/yonggekkk)** — the
+  single-file Pages/Workers deployment pattern.
 - **[openclaw.ai](https://openclaw.ai/)** — the visual language for the panel and the
   wizard: coral/orange accent, dot-grid backdrop, quiet typography, one accent per screen.
 - **Cloudflare Workers / KV / Pages API documentation** — the endpoint shapes, binding

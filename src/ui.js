@@ -74,6 +74,7 @@ const CSS = `
  --acc:var(--oc-accent-primary);--acc2:var(--oc-accent-hover);--accink:#101012;
  --ok:#4fc8ae;--warn:#e8b23f;--bad:#f0654d;
  --radius:8px;--radius-lg:12px;--tap:44px;--ease:cubic-bezier(.23,1,.32,1);
+ --dot:rgba(237,237,240,.14);--dot-acc:rgba(245,101,74,.42);
  --shadow-sm:0 1px 2px #0000001f;--shadow:0 8px 24px -6px #00000047;
  --mono:ui-monospace,"SF Mono","Fira Code","JetBrains Mono",Menlo,monospace;
  --font-body:"Switzer",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; --font-display:"Sentient",Georgia,serif; --font-mono:var(--mono)}
@@ -85,6 +86,7 @@ html[data-theme="light"]{color-scheme:light;
  --oc-border-subtle:#17171a24;--oc-border-strong:#17171a3d;
  --oc-surface-interactive:#17171a12;--oc-surface-interactive-hover:#17171a24;
  --oc-focus-ring:#b23a2894;--oc-selection-bg:#b23a2833;--accink:#fff;
+ --dot:rgba(23,23,27,.16);--dot-acc:rgba(178,58,40,.30);
  --ok:#0d6a5c;--warn:#8a5a00;--bad:#a52a10}
 ::selection{background:var(--oc-selection-bg)}
 *{box-sizing:border-box}
@@ -94,12 +96,32 @@ a.skip:focus{inset-inline-start:16px}
 .wrap{max-width:1200px;margin:0 auto;padding:28px 24px 72px}
 @media(max-width:600px){.wrap{padding:20px 16px 56px}}
 
-/* ── Dot-grid backdrop (hero pattern) ── */
-.dotgrid{position:relative;overflow:hidden}
-.dotgrid::before{content:"";position:absolute;inset:0;pointer-events:none;
- background-image:radial-gradient(#9a9aa245 1px,transparent 1.5px);background-size:26px 26px;
- -webkit-mask-image:linear-gradient(#000,#0000 78%);mask-image:linear-gradient(#000,#0000 78%)}
-.dotgrid>*{position:relative;z-index:1}
+/* ── Backdrop: the wizard's dot layers, same theme (v1.5.9) ──
+   Fixed, decorative only, no images. Travel is an exact multiple of the
+   background-size so the loop never jumps; reduced-motion stops it. */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg>*{position:absolute;display:block}
+.bg .dots{inset:-30px;background-image:radial-gradient(circle,var(--dot) 1.4px,transparent 2px);background-size:24px 24px;opacity:1;
+ -webkit-mask-image:linear-gradient(to bottom,#000 65%,transparent);mask-image:linear-gradient(to bottom,#000 65%,transparent);
+ animation:bgDots 34s linear infinite;will-change:transform;backface-visibility:hidden}
+.bg .dots2{inset:-90px;background-image:radial-gradient(circle,var(--dot-acc) 2px,transparent 2.8px);background-size:72px 72px;opacity:.6;
+ -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent);
+ animation:bgDotsAcc 44s linear infinite reverse;will-change:transform;backface-visibility:hidden}
+@keyframes bgDots{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-24px,0)}}
+@keyframes bgDotsAcc{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-72px,0)}}
+@media(max-width:720px){.bg .dots2{animation:none}}
+@media(prefers-reduced-motion:reduce){.bg .dots,.bg .dots2{animation:none!important}}
+.wrap,.center{position:relative;z-index:1}
+
+/* ── First-run bar (v1.5.9): minimal, bottom of the page, once per browser ── */
+.frbar{position:fixed;inset-inline:0;bottom:0;z-index:60;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;
+ padding:12px 16px;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -12px 32px -18px #000000a8;font-size:13px;color:var(--mut)}
+.frbar[hidden]{display:none}
+.frbar .frtext{max-width:min(760px,70vw);line-height:1.5}
+.frbar button{flex:none}
+@media(max-width:600px){.frbar{padding:10px 12px;gap:8px}.frbar .frtext{max-width:100%;order:-1}}
+/* the Telegram card sits first in Settings and is deliberately hard to miss */
+.botcard{border-color:color-mix(in srgb,var(--acc) 45%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 16%,transparent),var(--shadow)}
 
 /* ── Header / topbar ── */
 header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 26px;padding:14px 0;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);flex-wrap:wrap}
@@ -122,6 +144,8 @@ button.sm{padding:6px 12px;min-height:var(--tap);font-size:12.5px;border-radius:
 @media(pointer:fine){button.sm{min-height:32px}}
 :focus-visible{outline:2px solid var(--oc-focus-ring);outline-offset:3px}
 .theme-toggle{flex:0 0 auto;width:36px;min-height:36px;padding:0;background:transparent;border-color:var(--line);color:var(--mut)}
+.top-gh{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:1px solid var(--line);border-radius:8px;color:var(--mut);text-decoration:none}
+.top-gh:hover,.top-gh:focus-visible{color:var(--txt);border-color:var(--acc)}
 .theme-toggle:hover{background:var(--oc-surface-interactive-hover);color:var(--txt)}
 
 /* ── Lang switch ── */
@@ -296,7 +320,7 @@ export function loginPage(cfg, error = '') {
   const S = STRINGS[lang];
   return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
 <title>${esc(S.signin)}</title>${FAVICON_LINKS}<script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
-<div class="center dotgrid">
+<div class="bg" aria-hidden="true"><i class="dots"></i><i class="dots2"></i></div><div class="center">
 <a class="skip" href="#login-form">${esc(S.signin)}</a>
 <div class="brand" style="margin-bottom:18px"><div class="badge" aria-hidden="true">🤿</div><div><div class="logo">${esc(cfg.panelName || 'panel')}</div><div class="tagline">${esc(S.loginNote)}</div></div><button type="button" class="theme-toggle" data-theme-toggle aria-label="${esc(S.themeToggle || 'Switch theme')}" title="${esc(S.themeToggle || 'Switch theme')}" style="margin-inline-start:auto">${THEME_SVG}</button></div>
 <div class="card"><h2><span aria-hidden="true">🔑</span> ${esc(S.loginTitle)}</h2>
@@ -374,17 +398,18 @@ function renderPanelPage(cfg, host) {
     clientsHtml += `<div class="intcard"><header><div class="ic" aria-hidden="true">${g.icon}</div><div><h3 data-i18n="${g.platform}">${esc(S[g.platform])}</h3><div class="sub2">${g.items.length} apps</div></div></header>${rows}</div>`;
   }
 
-  const cleanText = (cfg.cleanIPs || []).map((e) => (typeof e === 'string' ? e : `${e.address}${e.port ? ':' + e.port : ''}${e.remark ? '#' + e.remark : ''}`)).join('\n');
+  const cleanText = (cfg.cleanIPs || []).map((e) => (typeof e === 'string' ? e : `${e.address}${e.port ? ':' + e.port : ''}${e.remark ? '#' + e.remark : ''}`)).join('\\n');
   const tokenTail = cfg.updateToken ? esc(String(cfg.updateToken).slice(-4)) : '';
   const runsParts = S.panelRunsVersion.split('{v}');
 
   return `<!doctype html><html lang="${lang}" dir="${isRtl(lang) ? 'rtl' : 'ltr'}" id="html"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(cfg.panelName || 'panel')} — panel</title>${FAVICON_LINKS}<script>(function(){try{var t=localStorage.getItem('p-theme');if(t!=='light'&&t!=='dark')t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}catch(e){}})()</script><style>${CSS}</style></head><body>
-<div class="wrap dotgrid">
+<div class="bg" aria-hidden="true"><i class="dots"></i><i class="dots2"></i></div><div class="wrap">
 <a class="skip" href="#main">${esc(S.subs)}</a>
 <header class="top">
 <div class="brand"><div class="badge" aria-hidden="true">🤿</div><div><div class="logo">${esc(cfg.panelName || 'panel')}</div><div class="tagline" data-i18n="tagline">${esc(S.tagline)}</div></div></div>
 <div class="top-actions"><code>${esc(host)}</code>
+${cfg.repoUrl ? `<a class="top-gh" href="${esc(cfg.repoUrl)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub: ${esc(cfg.repoUrl)}" title="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>` : ''}
 <button type="button" class="theme-toggle" data-theme-toggle aria-label="${esc(S.themeToggle || 'Switch theme')}" title="${esc(S.themeToggle || 'Switch theme')}">${THEME_SVG}</button>
 <form method="post" action="/${sp}/logout" style="margin:0"><button class="ghost sm" data-i18n="logout">${esc(S.logout)}</button></form></div></header>
 
@@ -483,6 +508,14 @@ function renderPanelPage(cfg, host) {
 </section>
 
 <section data-pane="settings" hidden>
+<div class="card botcard"><h2>🤖 <span data-i18n="botTitle">${esc(S.botTitle)}</span></h2>
+<p class="mut" style="margin-top:0">${cfg.botToken ? `${esc(S.botConnectedAs)} <b>@${esc(cfg.botUsername || '')}</b> · ${esc(cfg.botChatId ? S.botOwnerBound : S.botOwnerNotBound)}` : esc(S.botEmpty)}</p>
+<label for="botToken" style="margin-top:8px">${esc(S.botTokenLabel)}</label>
+<input id="botToken" type="password" autocomplete="off" placeholder="${cfg.botToken ? esc(S.tokenSaved + ' — ' + S.replaceTokenHint) : '123456789:AA…'}">
+<div class="row" style="margin-top:12px"><button id="botConnectBtn" data-i18n="botConnect">🔗 ${esc(S.botConnect)}</button><button class="ghost" id="botDisconnectBtn" data-i18n="botDisconnect">✂️ ${esc(S.botDisconnect)}</button><span class="mut" id="botMsg"></span></div>
+<p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p>
+${cfg.botToken && !cfg.botChatId ? `<p class="mut" style="margin:6px 0 0">${esc(S.botBindCodeHint || 'Send any message to @' + (cfg.botUsername || 'your bot') + ': the first private chat to message it becomes the owner.')}</p>` : ''}</div>${cfg.botToken && cfg.botUsername ? `
+<p style="margin:10px 0 0"><a href="https://t.me/${esc(cfg.botUsername)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--acc);font-size:13px;font-weight:700;text-decoration:none">✈️ ${esc(S.botOpen)}</a></p>` : ''}
 <div class="card"><h2>🔌 <span data-i18n="conn">${esc(S.conn)}</span></h2>
 <label for="proxyIP" data-i18n="proxyip">${esc(S.proxyip)}</label><input id="proxyIP" value="${esc(cfg.proxyIP || '')}" placeholder="203.0.113.10 or host:port">
 <label class="check" style="margin-top:10px"><input type="checkbox" id="nat64" ${cfg.nat64 === false ? '' : 'checked'}> <span data-i18n="nat64">${esc(S.nat64)}</span></label>
@@ -527,13 +560,6 @@ ${cfg.updateToken ? `<button class="ghost" id="updRemoveBtn" data-i18n="tokenRem
 <label class="check"><input type="checkbox" id="autoUpdate" ${cfg.autoUpdate ? 'checked' : ''}> ${esc(S.autoUpdateWeekly)}</label><span class="mut" id="updSaveMsg"></span></div>
 <p class="mut" style="margin:6px 0 0" data-i18n="updateAutoNote">${esc(S.updateAutoNote)}</p></div>
 
-<div class="card" style="margin-top:14px"><h2>🤖 <span data-i18n="botTitle">${esc(S.botTitle)}</span></h2>
-<p class="mut" style="margin-top:0">${cfg.botToken ? `${esc(S.botConnectedAs)} <b>@${esc(cfg.botUsername || '')}</b> · ${esc(cfg.botChatId ? S.botOwnerBound : S.botOwnerNotBound)}` : esc(S.botEmpty)}</p>
-<label for="botToken" style="margin-top:8px">${esc(S.botTokenLabel)}</label>
-<input id="botToken" type="password" autocomplete="off" placeholder="${cfg.botToken ? esc(S.tokenSaved + ' — ' + S.replaceTokenHint) : '123456789:AA…'}">
-<div class="row" style="margin-top:12px"><button id="botConnectBtn" data-i18n="botConnect">🔗 ${esc(S.botConnect)}</button><button class="ghost" id="botDisconnectBtn" data-i18n="botDisconnect">✂️ ${esc(S.botDisconnect)}</button><span class="mut" id="botMsg"></span></div>
-<p class="mut" style="margin:6px 0 0" data-i18n="botNote">${esc(S.botNote)}</p>
-${cfg.botToken && !cfg.botChatId ? `<p class="mut" style="margin:6px 0 0">${esc(S.botBindCodeHint || 'Send any message to @' + (cfg.botUsername || 'your bot') + ': the first private chat to message it becomes the owner.')}</p>` : ''}</div>
 ${/* v1.5.9 (abuse posture): the docs card used to hardcode the project's
    public site, which linked every deployment straight to a page that
    explains exactly what the panel does — the strongest attribution
@@ -553,6 +579,11 @@ cfg.guidesUrl ? `<!-- optional docs link -->
 <code id="qrUrl"></code>
 <div style="margin-top:14px"><button class="ghost" id="qrClose" data-i18n="close">✕ ${esc(S.close)}</button></div>
 </div></div>
+
+<div class="frbar" id="frBar" hidden role="region" aria-label="First run">
+<span class="frtext" id="frText" aria-live="polite">${esc(S.firstRunAsk)}</span>
+<button id="frRun" data-i18n="firstRunOk">${esc(S.firstRunOk)}</button><button class="ghost" id="frSkip" data-i18n="firstRunSkip">${esc(S.firstRunSkip)}</button>
+</div>
 
 <script>
 const SP = ${JSON.stringify(sp)};
@@ -769,13 +800,15 @@ async function runSpeedTest(list, btn, msgId, outId) {
   });
   return results;
 }
-document.getElementById('speedBtn').onclick = async () => {
+async function doSpeed() {
   const btn = document.getElementById('speedBtn');
   const results = await runSpeedTest(CANDIDATES, btn, 'speedMsg', 'speedOut');
   const r = await api('cleanip-rank', { results });
   document.getElementById('speedMsg').textContent = r.ok ? S().speedSavedMsg : (r.error || S().speedSaveFailed);
   btn.disabled = false;
-};
+  return r;
+}
+document.getElementById('speedBtn').onclick = () => { doSpeed(); };
 document.getElementById('rankClearBtn').onclick = async () => {
   const r = await api('cleanip-rank', { clear: true });
   document.getElementById('speedMsg').textContent = r.ok ? S().speedClearedMsg : (r.error || S().genericError);
@@ -820,7 +853,7 @@ async function fetchCfIps() {
   return CF_RANGES;
 }
 /* ── Clean-IP search: browser-only sampling + timing, then explicit opt-in ── */
-document.getElementById('scanBtn').onclick = async () => {
+async function doScan() {
   const btn = document.getElementById('scanBtn');
   const status = document.getElementById('scanStatus');
   const list = document.getElementById('scanList');
@@ -859,7 +892,8 @@ document.getElementById('scanBtn').onclick = async () => {
     : (S().cleanNoHits || 'None of the sampled IPs answered. Run the search again for a different sample.');
   btn.disabled = false;
   syncPicked();
-};
+}
+document.getElementById('scanBtn').onclick = () => { doScan(); };
 
 function paintHits(list, hits) {
   list.replaceChildren();
@@ -943,5 +977,64 @@ document.getElementById('warpBtn').onclick = async () => {
 async function warpConf(pro) { const r = await fetch('/' + SP + '/api/warp/conf' + (pro ? '?pro=1' : '')); const out = document.getElementById('warpOut'); out.style.display = 'block'; out.textContent = await r.text(); }
 document.getElementById('warpConfBtn').onclick = () => warpConf(false);
 document.getElementById('warpProBtn').onclick = () => warpConf(true);
+/* ── First run in this browser (v1.5.9) ──
+   The slow part of a fresh setup is the work only a browser can do: sample
+   clean IPs from this connection and rank them. One minimal bar at the bottom
+   offers to do all of it in order, once per browser; every step is optional
+   and a failing step never stops the rest. */
+async function doWarp() {
+  const r = await api('warp', {});
+  const msg = document.getElementById('warpMsg');
+  if (msg) msg.textContent = r.ok ? S().warpReady : (r.error || S().genericError);
+  return r;
+}
+async function firstRunAll() {
+  const bar = document.getElementById('frBar');
+  const txt = document.getElementById('frText');
+  const runBtn = document.getElementById('frRun');
+  const skipBtn = document.getElementById('frSkip');
+  if (runBtn) runBtn.hidden = true;
+  if (skipBtn) skipBtn.hidden = true;
+  let saved = 0;
+  txt.textContent = S().firstRunScan;
+  try { await doScan(); } catch (e) { /* keep going */ }
+  try {
+    const picked = scanSelection();
+    const area = document.getElementById('cleanIPs');
+    const existing = area.value.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
+    const have = new Set(existing.map((s) => s.split('#')[0].split(':')[0]));
+    const added = picked.filter((ip) => !have.has(ip));
+    if (added.length) { area.value = existing.concat(added).join('\\n'); saved = added.length; }
+  } catch (e) { /* nothing found: fine */ }
+  txt.textContent = S().firstRunSpeed;
+  try { await doSpeed(); } catch (e) { /* ranking is optional */ }
+  txt.textContent = S().firstRunWarp;
+  try { if (!WARP_CONFIGURED) await doWarp(); } catch (e) { /* Warp can be retried from its tab */ }
+  txt.textContent = S().firstRunRescue;
+  try {
+    const body = { warpEnabled: true, rescueEnabled: true };
+    if (saved) body.cleanIPsText = document.getElementById('cleanIPs').value;
+    await api('settings', body);
+  } catch (e) { /* settings keep their defaults */ }
+  try { localStorage.setItem('p-firstrun', 'done'); } catch (e) {}
+  txt.textContent = S().firstRunDone;
+  setTimeout(() => { location.reload(); }, 2500);
+}
+(function firstRunPrompt() {
+  const bar = document.getElementById('frBar');
+  if (!bar) return;
+  let seen = null;
+  try { seen = localStorage.getItem('p-firstrun'); } catch (e) {}
+  if (seen) return;
+  document.getElementById('frText').textContent = S().firstRunAsk;
+  document.getElementById('frRun').textContent = S().firstRunOk;
+  document.getElementById('frSkip').textContent = S().firstRunSkip;
+  bar.hidden = false;
+  document.getElementById('frRun').onclick = firstRunAll;
+  document.getElementById('frSkip').onclick = () => {
+    try { localStorage.setItem('p-firstrun', 'skip'); } catch (e) {}
+    bar.hidden = true;
+  };
+})();
 </script></body></html>`;
 }

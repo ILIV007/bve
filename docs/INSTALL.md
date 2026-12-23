@@ -22,7 +22,7 @@ Installing as **Pages** instead of a Worker? The `page:edit`
 permission in the link already covers it — nothing extra to add.
 
 ## 2. Open the hosted wizard
-Go to **https://bve-wizard.ilibve.workers.dev/** and:
+Deploy `bve-wizard-1.5.9.zip` (or open the private address your host shared with you) and:
 
 1. Paste your token → **Verify token** → pick your account.
 2. Choose the install target: **Worker** (panel on `workers.dev`) or

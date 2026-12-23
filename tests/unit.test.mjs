@@ -464,7 +464,7 @@ import { panelPage, loginPage } from '../src/ui.js';
 test('i18n: all 9 languages carry every panel string; fa/ar are RTL (A6)', () => {
   assert.deepEqual(LANG_CODES, ['en', 'fa', 'ar', 'ru', 'zh', 'es', 'tr', 'de', 'fr']);
   const keys = Object.keys(STRINGS.en);
-  assert.equal(keys.length, 201, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code + 4 v1.5.2 link vault + 5 v1.5.3 scan/hint + 1 v1.5.4 egress + 2 v1.5.9 docs-link)');
+  assert.equal(keys.length, 211, 'panel string catalogue is complete (84 base + 88 v1.4.1: M13/M14/M16 err + UI + warp + login + 3 v1.4.2 L3 bind-code + 4 v1.5.2 link vault + 5 v1.5.3 scan/hint + 1 v1.5.4 egress + 2 v1.5.9 docs-link + 10 v1.5.9 first-run/bot)');
   for (const l of LANGS) {
     for (const k of keys) assert.ok(STRINGS[l.code][k], `${l.code} is missing ${k}`);
     assert.equal(isRtl(l.code), l.code === 'fa' || l.code === 'ar');
@@ -1036,4 +1036,38 @@ test('v1.5.4: the login limiter is exact within one isolate even with a KV gap',
   assert.equal(await loginRateLimited(ip, blindKv), true, 'the 9th attempt is refused');
   await recordLoginSuccess(ip, blindKv);
   assert.equal(await loginRateLimited(ip, blindKv), false, 'a success clears the tally');
+});
+
+test('v1.5.9: the served panel script parses — a broken script disables every control', () => {
+  const html = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
+  const a = html.lastIndexOf('<script>');
+  const b = html.lastIndexOf('</script>');
+  const js = html.slice(a + 8, b);
+  assert.ok(js.length > 2000, 'the script is there');
+  assert.doesNotThrow(() => new Function(js), 'the emitted panel script must be valid JS');
+});
+
+test('v1.5.9: the bot card leads Settings, links to the bot, and the first-run bar has server-rendered labels', () => {
+  const c = { ...defaultConfig(), lang: 'en', botToken: '123:abc', botUsername: 'demo_bot' };
+  const html = panelPage(c, 'panel.example');
+  const s = html.indexOf('data-pane="settings"');
+  const bot = html.indexOf('class="card botcard"');
+  assert.ok(s > 0 && bot > s, 'bot card is inside the settings pane');
+  assert.ok(bot < html.indexOf('data-i18n="conn"', s), 'bot card comes before the connection card');
+  assert.ok(html.includes('https://t.me/demo_bot'), 'the bot card links straight to the bot');
+  assert.match(html, /id="frRun"[^>]*>OK, set it up</);
+  assert.match(html, /id="frSkip"[^>]*>Not now</);
+  assert.match(html, /localStorage\.getItem\('p-firstrun'\)/);
+  assert.match(html, /id="frRun"[^>]*data-i18n="firstRunOk"/);
+});
+
+test('v1.5.9: the header GitHub link is on by default, opt-out, and http(s) only', () => {
+  const on = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
+  assert.match(on, /class="top-gh"[^>]*href="https:\/\/github\.com\/ILIV007\/bve"/);
+  const off = panelPage({ ...defaultConfig(), lang: 'en', repoUrl: '' }, 'panel.example');
+  assert.ok(!/class="top-gh"/.test(off), 'empty repoUrl removes the link');
+  const cleaned = applyDefaults({ ...defaultConfig(), repoUrl: 'javascript:alert(1)' });
+  assert.equal(cleaned.repoUrl, '', 'non-http scheme is dropped');
+  const kept = applyDefaults({ ...defaultConfig(), repoUrl: 'https://example.com/me' });
+  assert.equal(kept.repoUrl, 'https://example.com/me');
 });

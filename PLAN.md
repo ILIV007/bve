@@ -3,7 +3,7 @@
 Agent: Rick
 
 ## Rev.5 amendment (wolf, 2026-11-20) — HOSTED wizard, shipped as v1.1.0
-- The wizard is **hosted**, not local: a Worker named `bve-wizard` on wolf's host Cloudflare account (`Ilibve@atomicmail.io's Account`, subdomain `ilibve`). A visitor opens the wizard URL, enters THEIR OWN Cloudflare API token, and the wizard deploys the panel into the visitor's account — BPB's online-wizard model. The local wizard (`wizard/wizard.mjs`) is removed.
+- The wizard is **hosted**, not local: a Worker named `bve-wizard` on wolf's host Cloudflare account (`Ilibve@atomicmail.io's Account`, subdomain `<old-host>`). A visitor opens the wizard URL, enters THEIR OWN Cloudflare API token, and the wizard deploys the panel into the visitor's account — BPB's online-wizard model. The local wizard (`wizard/wizard.mjs`) is removed.
 - Invariants unchanged: one account per install, workers.dev only, token memory-only inside the install request and sent only to api.cloudflare.com, panel bundle embedded in the wizard Worker at build time (gzip + base64).
 - Live quirks recorded in CHANGELOG v1.1.0: per-script subdomain endpoint is POST-only; KV value reads return the raw body; a script's first upload on the host account twice landed in an all-routes-1101 state healed by delete + recreate — the wizard installer now self-heals (probe → delete → re-upload once).
 - Telegram bot + usage monitor: deferred to **v1.3** (v1.2.0 went to the UI overhaul) (was "v1.1" in Rev.4).
@@ -67,7 +67,7 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [x] (D) Ready-made token link — see CHANGELOG v1.4.0 for the researched format.
 - [x] (I) Obfuscation per the REA counter-skill — scoped to bve files only, see CHANGELOG v1.4.0.
 - [x] Tests: unit 41/41, wizard 16/16, integration 9/9 — all green.
-- [ ] Live verification BLOCKED: both Cloudflare accounts' API access returns 403/9109 "User was deactivated" (tokens themselves verify "active"; Workers still serve). The test-account install, Pages-install proof, wizard redeploy and host cleanup all need wolf to check the Cloudflare Trust & Safety abuse report (9f179e6d64553713, re bve.ilivbve.workers.dev) and reactivate/restore API access — see CHANGELOG v1.4.0 (H). v1.4.0 ships to GitHub; the live wizard still serves v1.3.0 until redeploy is possible.
+- [ ] Live verification BLOCKED: both Cloudflare accounts' API access returns 403/9109 "User was deactivated" (tokens themselves verify "active"; Workers still serve). The test-account install, Pages-install proof, wizard redeploy and host cleanup all need wolf to check the Cloudflare Trust & Safety abuse report (9f179e6d64553713, re <test-host>) and reactivate/restore API access — see CHANGELOG v1.4.0 (H). v1.4.0 ships to GitHub; the live wizard still serves v1.3.0 until redeploy is possible.
 - [ ] Iran field re-test of the fronted-first sub (wolf).
 
 ## Status — v1.3.0 (2026-11-20, Agent: Rick)
@@ -92,8 +92,8 @@ Live deployment testing needs a real Cloudflare account token — wolf will ente
 - [ ] Telegram bot + usage monitor — moved to v1.3.
 
 ## Status — v1.1.0 / Rev.5 (2026-11-20, Agent: Rick)
-- [x] Hosted wizard built (`wizard-hosted/`), tested (8/8 mocked-API), deployed: https://bve-wizard.ilibve.workers.dev/
-- [x] Host account subdomain `ilibve` created; wizard + panel live on it.
+- [x] Hosted wizard built (`wizard-hosted/`), tested (8/8 mocked-API), deployed: https://<hosted-wizard>/
+- [x] Host account subdomain `<old-host>` created; wizard + panel live on it.
 - [x] Wolf's own panel installed on the host account via the connector helper (wizard's exact steps; the wizard-POST leg with a real visitor token is not live-proven — connector tokens are surrogates and cannot be placed in a POST body without exposure).
 - [x] Panel verified live: 404 discipline, login flow, panel page, Plain/Enhanced subs, rescue sub.
 - [ ] Iran field test (docs/FIELD-TEST.md) — wolf, post-install.
