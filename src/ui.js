@@ -144,8 +144,10 @@ button.sm{padding:6px 12px;min-height:var(--tap);font-size:12.5px;border-radius:
 @media(pointer:fine){button.sm{min-height:32px}}
 :focus-visible{outline:2px solid var(--oc-focus-ring);outline-offset:3px}
 .theme-toggle{flex:0 0 auto;width:36px;min-height:36px;padding:0;background:transparent;border-color:var(--line);color:var(--mut)}
-.top-gh{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:1px solid var(--line);border-radius:8px;color:var(--mut);text-decoration:none}
+.top-gh{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:36px;height:36px;min-height:36px;padding:0;border:1px solid var(--line);border-radius:8px;color:var(--mut);background:transparent}
 .top-gh:hover,.top-gh:focus-visible{color:var(--txt);border-color:var(--acc)}
+.top-gh.on{width:auto;padding:0 10px;color:var(--txt);border-color:var(--acc)}
+.gh-nm{font:600 12px/1 var(--mono);white-space:nowrap;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
 .theme-toggle:hover{background:var(--oc-surface-interactive-hover);color:var(--txt)}
 
 /* ── Lang switch ── */
@@ -354,6 +356,15 @@ function renderPanelPage(cfg, host) {
   const lang = validLang(cfg.lang);
   const S = STRINGS[lang];
   const sp = cfg.securePath;
+  // GitHub mark: the label is derived from repoUrl and revealed on click.
+  // It is never rendered as an href, so the panel never links out to the repo.
+  let repoLabel = '';
+  if (cfg.repoUrl) {
+    try {
+      const u = new URL(cfg.repoUrl);
+      repoLabel = (u.pathname.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '') || u.hostname).slice(0, 64);
+    } catch { repoLabel = ''; }
+  }
   const q = cfg.subToken ? '?t=' + encodeURIComponent(cfg.subToken) : '';
   const subUrl = (v, f) => `https://${host}/${sp}/sub/${v}${f ? '/' + f : ''}${q}`;
   const qrUrl = (v, f) => `/${sp}/qr/${v}${f ? '/' + f : ''}${q}`;
@@ -409,7 +420,7 @@ function renderPanelPage(cfg, host) {
 <header class="top">
 <div class="brand"><div class="badge" aria-hidden="true">🤿</div><div><div class="logo">${esc(cfg.panelName || 'panel')}</div><div class="tagline" data-i18n="tagline">${esc(S.tagline)}</div></div></div>
 <div class="top-actions"><code>${esc(host)}</code>
-${cfg.repoUrl ? `<a class="top-gh" href="${esc(cfg.repoUrl)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub: ${esc(cfg.repoUrl)}" title="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>` : ''}
+${repoLabel ? `<button type="button" class="top-gh" id="ghBtn" aria-expanded="false" aria-controls="ghName" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-nm" id="ghName" hidden>${esc(repoLabel)}</span></button>` : ''}
 <button type="button" class="theme-toggle" data-theme-toggle aria-label="${esc(S.themeToggle || 'Switch theme')}" title="${esc(S.themeToggle || 'Switch theme')}">${THEME_SVG}</button>
 <form method="post" action="/${sp}/logout" style="margin:0"><button class="ghost sm" data-i18n="logout">${esc(S.logout)}</button></form></div></header>
 
@@ -677,6 +688,17 @@ async function doCopy(text, btn) {
   try { await navigator.clipboard.writeText(text); done(); }
   catch { if (btn && btn.classList.contains('copy-btn')) btn.classList.add('copy-failed'); }
 }
+// Header GitHub mark: reveals the repository name only, never navigates to it.
+(() => {
+  const b = document.getElementById('ghBtn'), n = document.getElementById('ghName');
+  if (!b || !n) return;
+  b.addEventListener('click', () => {
+    const open = n.hidden;
+    n.hidden = !open;
+    b.classList.toggle('on', open);
+    b.setAttribute('aria-expanded', String(open));
+  });
+})();
 // Every copy affordance is a real button with data-copy — one delegated handler.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy]');

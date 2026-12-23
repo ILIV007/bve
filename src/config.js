@@ -125,6 +125,8 @@ export function defaultConfig() {
     // all. A hardcoded public project URL linked every deployment to a
     // page describing exactly what the panel is.
     guidesUrl: '',
+    // v1.5.9: the GitHub mark in the header. Only owner/repo is derived from it
+    // and revealed on click — it is never emitted as an anchor/href.
     repoUrl: 'https://github.com/ILIV007/bve',
     autoUpdate: false,
     // Filled by the wizard at install: {target:'worker'|'pages',
@@ -181,7 +183,7 @@ export function applyDefaults(cfg) {
   // so a hand-edited KV value cannot put a javascript: URL in the page.
   if (typeof cfg.guidesUrl !== 'string' || !/^https?:\/\//i.test(cfg.guidesUrl.trim())) cfg.guidesUrl = '';
   else cfg.guidesUrl = cfg.guidesUrl.trim();
-  // v1.5.9: GitHub link in the header. Same rule: http(s) only, or absent.
+  // v1.5.9: GitHub mark in the header. Same rule: http(s) only, or absent.
   if (typeof cfg.repoUrl !== 'string' || !/^https?:\/\//i.test(cfg.repoUrl.trim())) cfg.repoUrl = '';
   else cfg.repoUrl = cfg.repoUrl.trim();
   // v1.5.2: a stored config with a wrong TYPE must not take the panel down.

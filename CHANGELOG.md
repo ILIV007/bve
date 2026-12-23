@@ -19,7 +19,8 @@ Agent: Rick
   (clean-IP scan → speed ranking → Warp → Rescue enable + save), once per browser
   (`localStorage` `p-firstrun`). The Telegram bot card moved to the top of Settings with
   an accent border and a direct "Open in Telegram" link. The header shows the GitHub mark
-  linking to `cfg.repoUrl` (default the repository, http(s)-only, blank hides it).
+  showing only the repository name (`owner/repo`, derived from `cfg.repoUrl`) when clicked —
+  it is a button, never a link to the repository (http(s)-only, blank hides the mark).
   11 new i18n keys in all 9 languages (catalogue 211).
 - **Short, clean remarks:** `🤿 Bve <n> · <how it connects>` — the tail is the clean IP,
   `ss`, or the transport; Warp (🛡️) and Rescue (🛟) own their emoji and are the extra

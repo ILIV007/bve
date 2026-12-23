@@ -1061,13 +1061,19 @@ test('v1.5.9: the bot card leads Settings, links to the bot, and the first-run b
   assert.match(html, /id="frRun"[^>]*data-i18n="firstRunOk"/);
 });
 
-test('v1.5.9: the header GitHub link is on by default, opt-out, and http(s) only', () => {
+test('v1.5.9: the header GitHub mark shows only the repository name on click, never a link', () => {
   const on = panelPage({ ...defaultConfig(), lang: 'en' }, 'panel.example');
-  assert.match(on, /class="top-gh"[^>]*href="https:\/\/github\.com\/ILIV007\/bve"/);
+  assert.match(on, /<button type="button" class="top-gh" id="ghBtn"/);
+  assert.match(on, /id="ghName" hidden>ILIV007\/bve</);
+  assert.ok(!/<a[^>]*top-gh/.test(on), 'the GitHub mark is a button, not an anchor');
+  assert.ok(!/github\.com\/ILIV007/.test(on), 'the header never renders the repository URL');
+  assert.ok(on.includes("const b = document.getElementById('ghBtn')"), 'click handler present');
   const off = panelPage({ ...defaultConfig(), lang: 'en', repoUrl: '' }, 'panel.example');
-  assert.ok(!/class="top-gh"/.test(off), 'empty repoUrl removes the link');
+  assert.ok(!/class="top-gh"/.test(off), 'empty repoUrl hides the mark');
   const cleaned = applyDefaults({ ...defaultConfig(), repoUrl: 'javascript:alert(1)' });
   assert.equal(cleaned.repoUrl, '', 'non-http scheme is dropped');
   const kept = applyDefaults({ ...defaultConfig(), repoUrl: 'https://example.com/me' });
   assert.equal(kept.repoUrl, 'https://example.com/me');
+  const custom = panelPage({ ...defaultConfig(), lang: 'en', repoUrl: 'https://github.com/foo/bar.git' }, 'panel.example');
+  assert.match(custom, /id="ghName" hidden>foo\/bar</);
 });
