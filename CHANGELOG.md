@@ -4,6 +4,13 @@ Agent: Rick
 
 ## v1.5.9 — short remarks, owner toggles, release packaging (current) — 2026-12-19
 
+- **Remarks name the config model (owner's call, 2026-12-23):** the tail is now the
+  protocol family — `🤿 Bve <n> · vless`, `· trojan`, `· ss` — instead of the bare
+  transport (`ws` / `xhttp` / `grpc`); fronted links read `🤿 Bve <n> · clean IP · vless`.
+  Silent variant still drops remarks; Rescue (🛟) / Warp (🛡️) keep their own shapes.
+- **Telegram first message carries no link (2026-12-23):** the ownership claim now
+  reads "No links in the first message — use /help to open the menu." and every link
+  the bot ever sends (/subs, /sub, /qr, /link) is `<tg-spoiler>`-wrapped.
 - **Abuse-triangle cleanup (2026-12-23):** Cloudflare's Terms of Service §2.2.1(j) forbids
   using Cloudflare services to provide a VPN or similar proxy service without written
   permission — that is the root cause of the account-level blocks (`error code: 1101`,
@@ -22,8 +29,8 @@ Agent: Rick
   showing only the repository name (`owner/repo`, derived from `cfg.repoUrl`) when clicked —
   it is a button, never a link to the repository (http(s)-only, blank hides the mark).
   11 new i18n keys in all 9 languages (catalogue 211).
-- **Short, clean remarks:** `🤿 Bve <n> · <how it connects>` — the tail is the clean IP,
-  `ss`, or the transport; Warp (🛡️) and Rescue (🛟) own their emoji and are the extra
+- **Short, clean remarks:** `🤿 Bve <n> · <model>` — the tail is `vless`, `trojan`, or `ss`
+  (`clean IP · <model>` for fronted links); Warp (🛡️) and Rescue (🛟) own their emoji and are the extra
   entries. Domain variety kept (`www.speedtest.net` / `www.cloudflare.com` stay in the
   pool); SNI variants follow the first fronted pair.
 - **Warp + Rescue toggles, on by default:** `warpEnabled` / `rescueEnabled` settings in

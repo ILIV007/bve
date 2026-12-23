@@ -230,7 +230,7 @@ test('descriptor link paths match worker routes', () => {
   const salt = cfg.routeSalt ? `%2F${cfg.routeSalt}` : '';
   const tok = cfg.routeMap ? `%2F${cfg.routeMap.vless}` : '%2Fvless';
   assert.ok(link.includes(`path=%2F${cfg.securePath}${salt}${tok}`), link);
-  const pathParam = decodeURIComponent((link.split('path=')[1] || '').split('&')[0]);
+  const pathParam = decodeURIComponent(((link.split('#')[0].split('path=')[1] || '').split('&')[0]));
   assert.ok(!/vless|trojan/i.test(pathParam), 'v1.5.1: no protocol word in the URL path');
 });
 
@@ -304,11 +304,12 @@ test('remarks are the mask + Bve + index + how it connects (v1.5.7); rescue fron
   assert.deepEqual(rescueNames, ['🛟 Bve Rescue 1']);
   assert.equal(baseNames.length, cfg.subCount, 'the counted set is unchanged — rescue is appended after the cut');
   for (const name of baseNames) {
-    // Owner's call: the mask is the house mark, the tail says HOW it connects
-    // (clean IP or transport) so it is never empty, and the port is gone.
-    assert.match(name, /^🤿 Bve \d+ · .+$/, name);
+    // Owner's call: the mask is the house mark, the tail names the protocol
+    // family (vless / trojan / ss), never the bare transport (ws/xhttp/grpc),
+    // and the port is gone.
+    assert.match(name, /^🤿 Bve \d+ · (clean IP · )?(vless|trojan|ss)$/, name);
     assert.ok(!/[:]\d+/.test(name), 'no port in the remark: ' + name);
-    assert.ok(!/vless|trojan|shadowsock/i.test(name), 'no protocol word in remarks');
+    assert.ok(!/\b(ws|xhttp|grpc|httpupgrade)\b/.test(name), 'transport word is replaced by the model: ' + name);
   }
   for (const name of rescueNames) {
     assert.ok(!/[:]\d+/.test(name), 'no port in the rescue remark: ' + name);
@@ -316,12 +317,13 @@ test('remarks are the mask + Bve + index + how it connects (v1.5.7); rescue fron
   }
   // v1.5.7 fixes the real complaint: an install with many clean IPs used to fill
   // every slot with IP links and never serve a single domain link.
-  const ways = baseNames.map((n) => n.split('· ')[1]);
-  const ipWays = ways.filter((w) => w === 'clean IP').length;
-  const domainWays = ways.filter((w) => /^(ws|xhttp|grpc|ss)$/.test(w)).length;
+  const ways = baseNames.map((n) => n.replace(/^.*? · /, ''));
+  const ipWays = ways.filter((w) => w.startsWith('clean IP · ')).length;
+  const domainWays = ways.filter((w) => /^(vless|trojan|ss)$/.test(w)).length;
+  const ipProto = ipWays ? new Set(ways.filter((w) => w.startsWith('clean IP · ')).map((w) => w.split(' · ')[1])) : new Set();
   assert.ok(ipWays > 0, 'clean-IP links are still there');
   assert.ok(domainWays > 0, 'domain links are back in the subscription');
-  assert.ok(new Set(ways.filter((w) => /^(ws|xhttp|grpc|ss)$/.test(w))).size >= 3, 'the domain links are not all one transport: ' + JSON.stringify([...new Set(ways)]));
+  assert.ok(new Set([...ways.filter((w) => /^(vless|trojan|ss)$/.test(w)), ...ipProto]).size >= 3, 'both fronted and direct mix protocol families: ' + JSON.stringify([...new Set(ways)]));
   const clash = generateClash(cfg, HOST, 'plain');
   assert.match(clash, /🤿 Bve 1/);
   assert.match(clash, /MATCH,main/);

@@ -36,7 +36,7 @@ password; all comparisons are constant-time.
 | — scaling | — | — | Extra entries scale with `subCount`: **23 → 1 each, 33 → 2 each, 43 → 3 each** (`clamp(1..3, floor((n−23)/10)+1)`). |
 | Clean IPs | `cleanIPs` | built-in list | `IP:port#remark` lines, max **60** entries. Parsed strictly; invalid lines dropped (fail closed). |
 | Clean IP ranking | `cleanIPRanking`, `cleanIPRankedAt` | `null` | Written by the in-browser speed test; fastest address leads subscriptions. |
-| Remark style | — | — | Short remarks only: `🤿 Bve <n> · <clean IP | ss | transport>`. **Silent** variant drops remarks entirely. |
+| Remark style | — | — | Short remarks only: `🤿 Bve <n> · <vless | trojan | ss>`; fronted links read `🤿 Bve <n> · clean IP · <model>`. **Silent** variant drops remarks entirely. |
 
 ### Subscription variants and formats
 

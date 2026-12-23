@@ -320,7 +320,7 @@ export async function handleBotUpdate(cfg, host, update, fetchImpl, save, deps =
     }
     cfg.botChatId = chatId;
     await save(cfg);
-    await send('✅ This chat now owns the bot.\n\nLinks stay in the panel: ' + panelBase(cfg, host) + '/', MAIN_MENU);
+    await send('✅ This chat now owns the bot.\n\nNo links in the first message — use /help to open the menu.', MAIN_MENU);
     return { bound: true };
   }
 

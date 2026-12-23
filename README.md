@@ -120,7 +120,8 @@ The wizard itself never holds a panel account: deploy it in a panel-free account
   (fragment/realistic TLS fingerprint) and **ECH**, ordered **fronted-443 first**.
 - **Config count:** default **23**; allowed values **13, 23, 33, 43** (cap 43).
   Configs are filled by priority, never padded.
-- **Short, clean remarks:** `🤿 Bve N · <clean IP | ss | transport>`; extra Rescue (🛟)
+- **Short, clean remarks:** `🤿 Bve N · <vless | trojan | ss>` — the tail names the config
+  model (not the transport); fronted ones read `clean IP · <model>`. Extra Rescue (🛟)
   and Warp (🛡️) entries are **on by default**, individually toggleable, and **scale with
   the config count** (23 → 1 each, 33 → 2, 43 → 3).
 - **Rescue subscription:** maximally compatible fronted :443 configs on a stable path;
@@ -214,7 +215,8 @@ Requirements: Node.js 18+ (dev scripts use Node 20+ features where available) an
   with a visitor token is exercised on first real use.
 - `www.speedtest.net` and `www.cloudflare.com` remain as the default fronting domains by
   design.
-- No protocol names appear in the UI, remarks, or documentation; they remain only inside
+- No protocol names appear in the panel UI or documentation chrome; remarks carry the
+  model on purpose (owner's call), and protocol words remain inside
   generated client configuration payloads where the client format requires them.
 
 ## Docs

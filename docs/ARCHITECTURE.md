@@ -121,8 +121,8 @@ no D1, no external bindings besides KV.
   fronted pair; then the remaining ladder.
 - **Count:** `validSubCount` accepts `13, 23, 33, 43`; default `23`; invalid stored values
   clamp to the cap.
-- **Remarks:** `remarkFor` produces short labels `🤿 Bve <n> · <where>` where `<where>` is
-  the clean IP, transport tag, or `ss`; Silent strips remarks.
+- **Remarks:** `remarkFor` produces short labels `🤿 Bve <n> · <model>` where `<model>` is
+  `vless`, `trojan`, or `ss`; fronted entries prefix `clean IP · `. Silent strips remarks.
 - **Extras:** Rescue (🛟) and Warp (🛡️) entries append and scale
   `clamp(1..3, floor((subCount−23)/10)+1)`; controlled by `rescueEnabled` / `warpEnabled` /
   `rescueInSub`.

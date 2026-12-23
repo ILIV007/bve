@@ -63,10 +63,11 @@ test('v1.5.6: the first private chat to message the bot owns it — no code', as
   assert.equal(claim.body.chat_id, 7);
   assert.match(claim.body.text, /owns the bot/);
   assert.ok(claim.body.reply_markup, 'the menu comes with the claim');
-  // v1.5.4 (CF-review P1-3): the confirmation points at the panel; no config
-  // link ever travels through Telegram.
+  // v1.5.9: the first message never carries a link at all (not the panel URL,
+  // not a subscription URL) — links only arrive spoiler-wrapped on request.
+  assert.ok(!/https?:\/\//.test(claim.body.text), 'no link in the claim message');
+  assert.ok(!claim.body.text.includes('/sp123/'), 'the claim does not point at the panel');
   assert.ok(!claim.body.text.includes('/sub/'), 'no subscription URL in the claim message');
-  assert.ok(claim.body.text.includes('/sp123/'), 'it names the panel instead');
 
   // Owner commands work immediately.
   r = await handleBotUpdate(cfg, 'h', { message: { chat: { id: 7, type: 'private' }, text: '/start' } }, tg, save);

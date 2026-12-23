@@ -584,8 +584,10 @@ keeps the anonymous `proxy-N` tags, which is the whole point of that variant.
 
 ## v1.5.9 — current release (short remarks, owner toggles, publish + release hardening)
 
-**Remarks are short and clean:** `🤿 Bve <n> · <how it connects>` — the tail is the clean
-IP, the transport tag, or `ss`. WireGuard/Warp (🛡️) and Rescue (🛟) own their emoji and
+**Remarks are short and clean:** `🤿 Bve <n> · <model>` — the tail names the protocol
+family (`vless` / `trojan` / `ss`); fronted entries read `clean IP · <model>`. Transport
+tags (`ws` / `xhttp` / `grpc`) are no longer printed in remarks (owner's call, 2026-12-23).
+WireGuard/Warp (🛡️) and Rescue (🛟) own their emoji and
 are the only extra entries. Domain variety is kept (both fronting domains remain in the
 pool).
 

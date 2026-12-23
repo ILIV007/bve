@@ -73,13 +73,15 @@ export function transportPath(cfg, protocol, transport) {
 // ladder starting at 443, then SS, then plain-HTTP ports, and only then
 // clean-IP entries pinned to non-443 ports. The first descriptor is also
 // the default outbound in Xray/sing-box outputs.
-// v1.5.9 (owner's call): SHORT and clean — "🤿 Bve <n> · <where>". No raw IP,
-// no port, no protocol word, no domain: the tail only says HOW it connects
-// (\"clean IP\" / transport / \"ss\") and the index tells entries apart. Letters
-// that restate the scheme only add noise to a client list.
+// v1.5.9 (owner's call, updated): SHORT and clean — "🤿 Bve <n> · <model>".
+// No raw IP, no port, no domain. The tail names the protocol family the client
+// will use — vless / trojan / ss — instead of the bare transport ("ws"), which
+// said nothing about what the config actually is. Fronted entries keep their
+// "clean IP" marker in front of the family so the two shapes stay distinct.
 const MASK = '🤿';
 function remarkFor(index, d, host) {
-  const where = d.address !== host ? 'clean IP' : (d.protocol === 'ss' ? 'ss' : d.transport);
+  const proto = d.protocol === 'ss' ? 'ss' : d.protocol;
+  const where = d.address !== host ? `clean IP · ${proto}` : proto;
   return `${MASK} Bve ${index} · ${where}`;
 }
 
