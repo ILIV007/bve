@@ -117,7 +117,7 @@ test('applyUpdate rejects http:// and cross-origin bundle URLs (M10)', async () 
   const xorig = mockFetch({ manifest: { name: 'bve', version: '9.9.9', bundle: 'https://evil.example/panel.b64', bundleSha256: BUNDLE_SHA256 } });
   await assert.rejects(() => applyUpdate(baseCfg(), xorig), /same-origin/);
   assert.equal(xorig.calls.some((c) => c.url.includes('api.cloudflare.com')), false);
-  assert.throws(() => resolveBundleUrl({ bundle: 'releases/panel.b64' }, 'https://bve-wizard.ilibve.workers.dev'), /absolute path or https URL/);
+  assert.throws(() => resolveBundleUrl({ bundle: 'releases/panel.b64' }, 'https://bve-wizard.w7x2q9v4.workers.dev'), /absolute path or https URL/);
 });
 
 test('applyUpdate accepts a same-origin absolute https bundle URL (M10)', async () => {

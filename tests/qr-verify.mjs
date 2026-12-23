@@ -17,9 +17,9 @@ try {
 
 const cases = [
   'HELLO WORLD',
-  'https://bve.ilibve.workers.dev/AbCdEfGhIjKlMnOpQrStUv/sub/plain',
-  'https://bve.ilibve.workers.dev/AbCdEfGhIjKlMnOpQrStUv/sub/enhanced/singbox',
-  'vless://12345678-1234-1234-1234-123456789abc@172.67.190.1:443?encryption=none&security=tls&sni=bve.ilibve.workers.dev&fp=chrome&type=ws&host=bve.ilibve.workers.dev&path=%2Fsp%2Fvless#test',
+  'https://bve.w7x2q9v4.workers.dev/AbCdEfGhIjKlMnOpQrStUv/sub/plain',
+  'https://bve.w7x2q9v4.workers.dev/AbCdEfGhIjKlMnOpQrStUv/sub/enhanced/singbox',
+  'vless://12345678-1234-1234-1234-123456789abc@172.67.190.1:443?encryption=none&security=tls&sni=bve.w7x2q9v4.workers.dev&fp=chrome&type=ws&host=bve.w7x2q9v4.workers.dev&path=%2Fsp%2Fvless#test',
   'x'.repeat(120),
   'y'.repeat(200),
   '🪼 bve — jellyfish',

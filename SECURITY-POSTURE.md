@@ -642,7 +642,7 @@ Checked live through the Cloudflare API (the wizard account):
   repository description/homepage and release notes.
 - **Still the owner's to do:** enable 2FA on the Cloudflare login (the account reports
   `enforce_twofactor: false`); Cloudflare refuses to change an existing `workers.dev`
-  subdomain via API (`10036`), so `ivbve` stays in the hostname — it is no longer
+  subdomain via API (`10036`), so the account's existing subdomain stays in the hostname — it is no longer
   published anywhere.
 - **Root cause cannot be fixed in code:** ToS §2.2.1(j) prohibits using Cloudflare services
   to provide a VPN or similar proxy service. A Worker-based proxy can be restricted or its

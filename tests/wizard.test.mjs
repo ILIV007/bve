@@ -378,18 +378,18 @@ test('wizard worker: POST /api/reset-password finds BVE_STORE past page 1 (v1.4.
 });
 
 test('wizard worker: http requests redirect to https (C)', async () => {
-  const res = await worker.fetch(new Request('http://bve-wizard.ilibve.workers.dev/'));
+  const res = await worker.fetch(new Request('http://bve-wizard.w7x2q9v4.workers.dev/'));
   assert.equal(res.status, 301);
-  assert.equal(res.headers.get('location'), 'https://bve-wizard.ilibve.workers.dev/');
+  assert.equal(res.headers.get('location'), 'https://bve-wizard.w7x2q9v4.workers.dev/');
   const local = await worker.fetch(new Request('http://localhost:8787/'));
   assert.equal(local.status, 200, 'local dev over http is not redirected');
   // v1.4.1: a POST keeps its method and body — 308, not 301 (a 301
   // would turn it into a GET and drop the body).
-  const post = await worker.fetch(new Request('http://bve-wizard.ilibve.workers.dev/api/verify', {
+  const post = await worker.fetch(new Request('http://bve-wizard.w7x2q9v4.workers.dev/api/verify', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
   }));
   assert.equal(post.status, 308);
-  assert.equal(post.headers.get('location'), 'https://bve-wizard.ilibve.workers.dev/api/verify');
+  assert.equal(post.headers.get('location'), 'https://bve-wizard.w7x2q9v4.workers.dev/api/verify');
 });
 
 test('wizard: fresh account — subdomain is claimed BEFORE any route-enable call (C1)', async () => {
